@@ -15,6 +15,15 @@ if (!m.includes("POST_NOTIFICATIONS")) {
   fs.writeFileSync(mf, m);
 }
 
+// خدمة تشغيل الصوت المتكرر: صلاحياتها وتسجيلها في المانيفست
+if (!m.includes("FOREGROUND_SERVICE_MEDIA_PLAYBACK")) {
+  const perms2 = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK"]
+    .map(p => `    <uses-permission android:name="android.permission.${p}" />`).join("\n");
+  m = m.replace("</manifest>", perms2 + "\n</manifest>");
+  m = m.replace("</application>", '    <service android:name=".AlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    </application>');
+  fs.writeFileSync(mf, m);
+}
+
 // نغمة الإشعار: ضع أي ملف باسم ringtone.wav أو ringtone.mp3 أو ringtone.ogg داخل مجلد resources
 const rf = fs.readdirSync("resources").find(f => /^ringtone\.(wav|mp3|ogg)$/i.test(f));
 if (rf) {
@@ -37,6 +46,31 @@ if (fs.existsSync(iconsDir)) {
     }
   };
   copyTree(iconsDir, resDir);
+}
+
+// عند وصول إشعار فيه علامة التكرار: شغّل خدمة الصوت (AlarmService)
+{
+  const tp = path.join("node_modules", "@capacitor", "local-notifications", "android", "src", "main", "java", "com", "capacitorjs", "plugins", "localnotifications", "TimedNotificationPublisher.java");
+  let src = fs.readFileSync(tp, "utf8");
+  const needle = "notificationManager.notify(id, notification);";
+  if (!src.includes(needle)) throw new Error("تعذّر تعديل TimedNotificationPublisher: تغيّر الكود في هذه النسخة");
+  if (!src.includes("AlarmService")) {
+    src = src.replace(needle, needle + `
+        if ((notification.flags & Notification.FLAG_INSISTENT) != 0) {
+            try {
+                Intent ringIntent = new Intent();
+                ringIntent.setClassName(context.getPackageName(), context.getPackageName() + ".AlarmService");
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(ringIntent);
+                } else {
+                    context.startService(ringIntent);
+                }
+            } catch (Exception e) {
+                Logger.error(Logger.tags("LN"), "ring start failed", e);
+            }
+        }`);
+    fs.writeFileSync(tp, src);
+  }
 }
 
 // تكرار صوت إشعار التقليب حتى يُلغى الإشعار (FLAG_INSISTENT) عند وجود extra.loop
@@ -62,6 +96,7 @@ if (fs.existsSync(iconsDir)) {
   const pkg = /package\s+([\w.]+);/.exec(fs.readFileSync(main, "utf8"))[1];
   const plugin = fs.readFileSync(path.join("native", "RingtonePickerPlugin.java"), "utf8").replace(/__PKG__/g, pkg);
   fs.writeFileSync(path.join(path.dirname(main), "RingtonePickerPlugin.java"), plugin);
+  fs.writeFileSync(path.join(path.dirname(main), "AlarmService.java"), fs.readFileSync(path.join("native", "AlarmService.java"), "utf8").replace(/__PKG__/g, pkg));
   fs.writeFileSync(main, `package ${pkg};
 
 import android.os.Bundle;
