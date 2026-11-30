@@ -9,7 +9,10 @@ import android.media.AudioAttributes;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
+import android.content.SharedPreferences;
 import android.os.Build;
+
+import androidx.core.content.ContextCompat;
 
 import androidx.activity.result.ActivityResult;
 
@@ -83,6 +86,8 @@ public class RingtonePickerPlugin extends Plugin {
             nm.createNotificationChannel(ch);
         }
 
+        getContext().getSharedPreferences("hatch", Context.MODE_PRIVATE).edit().putString("uri", uri.toString()).apply();
+
         JSObject r = new JSObject();
         r.put("channelId", id);
         r.put("title", title);
@@ -97,6 +102,39 @@ public class RingtonePickerPlugin extends Plugin {
             NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
             nm.deleteNotificationChannel(id);
         }
+        getContext().getSharedPreferences("hatch", Context.MODE_PRIVATE).edit().remove("uri").apply();
+        call.resolve();
+    }
+
+    /** قناة إشعارات بلا صوت: الصوت تتولاه خدمة AlarmService. */
+    @PluginMethod
+    public void ensureSilent(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationChannel ch = new NotificationChannel(call.getString("id", "hatch_turn"), call.getString("name", "Turning"), NotificationManager.IMPORTANCE_HIGH);
+            ch.setSound(null, null);
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[]{0, 400, 200, 400});
+            nm.createNotificationChannel(ch);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void startRing(PluginCall call) {
+        try {
+            ContextCompat.startForegroundService(getContext(), new Intent(getContext(), AlarmService.class));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(String.valueOf(e.getMessage()));
+        }
+    }
+
+    @PluginMethod
+    public void stopRing(PluginCall call) {
+        try {
+            getContext().stopService(new Intent(getContext(), AlarmService.class));
+        } catch (Exception ignored) { }
         call.resolve();
     }
 }
