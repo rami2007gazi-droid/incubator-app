@@ -81,6 +81,9 @@ dl.facts.main dd{font-size:15px}
 .undo{width:100%;margin-top:4px;background:transparent;color:inherit;font-size:13px;font-weight:700;text-decoration:underline;padding:8px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:40;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;text-align:center;font-weight:700;opacity:0;pointer-events:none;transition:opacity .3s}
 #toast.on{opacity:1}
+.edit.warn{border-color:var(--yolk);color:var(--ink);background:var(--bg)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.btns .edit{margin-top:0}
 .hrow{padding:12px 0;border-top:1.5px solid var(--line)}
 .hrow:first-of-type{border-top:0}
 .hrow b{font-size:16px}
@@ -138,10 +141,8 @@ dl.facts.main dd{font-size:15px}
       <label>مرات التقليب يومياً<input id="tpd" type="number" inputmode="decimal" min="1" max="24" value="3"></label>
     </div>
     <div class="hint" id="ivh"></div>
-    <div class="two">
-      <label>تكلفة البيض الإجمالية<input id="cegg" type="number" inputmode="decimal" min="0" step="any" placeholder="اختياري"></label>
-      <label>كهرباء كل أسبوع<input id="cel" type="number" inputmode="decimal" min="0" step="any" placeholder="اختياري"></label>
-    </div>
+    <label>تكلفة البيض الإجمالية<input id="cegg" type="number" inputmode="decimal" min="0" step="any" placeholder="اختياري"></label>
+    <div class="hint">الكهرباء تسجّلها لكل أسبوع على حدة من زر «⚡ كهرباء» في بطاقة الدفعة.</div>
     <label>بداية الحضانة<input id="st" type="datetime-local"></label>
     <label id="tbw">وقت التقليب القادم<input id="tb" type="datetime-local"></label>
     <label id="clw">عدد البيض الفارغ بعد الفحص (اليوم 5)<input id="cl" type="number" inputmode="numeric" min="0" placeholder="اتركه فارغاً إن لم تفحص بعد"></label>
@@ -189,6 +190,16 @@ dl.facts.main dd{font-size:15px}
   </div>
 </div>
 
+<div id="el" class="ov" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="elh">
+    <h2 id="elh">كهرباء الدفعة</h2>
+    <div class="hint">سجّل مبلغ كل أسبوع على حدة، فهو يتغير من أسبوع لآخر. اترك الأسبوع فارغاً إن لم تعرفه بعد.</div>
+    <div id="ell"></div>
+    <div class="hint" id="elt" style="font-weight:800;color:var(--ink);margin-top:12px"></div>
+    <div class="row"><button id="elsv">حفظ</button><button id="elcl">إلغاء</button></div>
+  </div>
+</div>
+
 <div id="bk" class="ov" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="bh">
     <h2 id="bh">نسخة احتياطية</h2>
@@ -231,8 +242,9 @@ SP.forEach((s,i)=>$("#sp").add(new Option(s[0]+(i<8?" ("+s[1]+" يوم)":""),i))
 let ttm;function toast(m){const e=$("#toast");e.textContent=m;e.classList.add("on");clearTimeout(ttm);ttm=setTimeout(()=>e.classList.remove("on"),3500)}
 const money=n=>"\u2066"+(+(+n).toFixed(2))+"\u2069"+(S.cur?" "+esc(S.cur):"");
 function weeksOf(b){const n=Date.now();if(n<b.start)return 0;return Math.min(Math.ceil(b.days/7),Math.max(1,Math.ceil((n-b.start)/(7*DAY))))}
-function costOf(b){const c=b.cost||{},egg=+c.egg||0,elw=+c.elw||0,wk=weeksOf(b),el=elw*wk;return{egg,elw,wk,el,tot:egg+el,has:egg>0||elw>0}}
-function costRows(b){const k=costOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.wk} أسبوع)</dt><dd>${money(k.el)}</dd></div><div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>`}
+function costOf(b){const c=b.cost||{},egg=+c.egg||0,el=c.el||{},ks=Object.keys(el).filter(k=>+el[k]>=0&&el[k]!==""&&el[k]!=null),sum=ks.reduce((n,k)=>n+(+el[k]),0);return{egg,el:sum,n:ks.length,tot:egg+sum,has:egg>0||ks.length>0}}
+function costRows(b){const k=costOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div><div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>`}
+function elBtn(b){const w=weeksOf(b);if(w<1)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
 function autoArch(){
   const now=Date.now();let ch=false;
   S.b.forEach(b=>{if(b.arch||b.keep)return;const h=b.start+b.days*DAY;
@@ -253,6 +265,7 @@ function ev(b){
   for(let k=b.tb?0:1;bs+k*iv<stop;k++){const at=bs+k*iv;if(!inQuiet(at))o.push({turn:1,at,t:"🔄 وقت التقليب",b:b.name+": حان موعد تقليب البيض"})}
   if(b.start+5*DAY<stop)o.push({at:b.start+5*DAY,t:"🔦 وقت الفحص بالضوء",b:b.name+": افحص البيض وسجّل عدد الفارغ والمخصب"});
   if(stop>b.start)o.push({at:stop,t:"⛔ إيقاف التقليب",b:b.name+": توقف عن التقليب وارفع الرطوبة"});
+  if(b.cost)for(let w=1;w*7*DAY<=b.days*DAY;w++)o.push({at:b.start+w*7*DAY,t:"⚡ سجّل كهرباء الأسبوع "+w,b:b.name+": سجّل مبلغ كهرباء هذا الأسبوع في التطبيق"});
   o.push({at:hatch-DAY,t:"⏳ باقي يوم على الفقس",b:b.name+": يبدأ الفقس غداً"});
   o.push({at:hatch,t:"🐣 موعد الفقس",b:b.name+": حان موعد الفقس!"});
   return o.sort((a,c)=>a.at-c.at);
@@ -373,7 +386,7 @@ function render(){
     ${costRows(b)}
     <div class="wide"><dt>آخر تقليب</dt><dd>${b.log&&b.log.length?fd(b.log[b.log.length-1]):"لم يُسجَّل بعد"}</dd></div>
   </dl></details>
-  <button class="edit" data-a="edit">تعديل الدفعة</button></article>`}).join("");
+  <div class="btns">${elBtn(b)}<button class="edit" data-a="edit"${weeksOf(b)<1?' style="grid-column:1/-1"':""}>تعديل الدفعة</button></div></article>`}).join("");
   void L.offsetHeight;
   tick();
 }
@@ -425,7 +438,6 @@ function openSheet(b,focus){
   $("#cl").value=b&&b.cand?b.cand.c:"";
   $("#hc").value=b&&b.res!=null?b.res:"";
   $("#cegg").value=b&&b.cost&&b.cost.egg?b.cost.egg:"";
-  $("#cel").value=b&&b.cost&&b.cost.elw?b.cost.elw:"";
   $("#hcw").style.display=b?"block":"none";
   $("#dl").style.display=b?"block":"none";
   ivHint();
@@ -453,10 +465,10 @@ $("#sv").onclick=()=>{
   if(cv!==""){const c=Math.round(num(cv));if(!(c>=0&&c<=eggs))return alert("عدد البيض الفارغ يجب أن يكون بين 0 و"+eggs);cd={c,f:eggs-c}}
   let hv=null;const hs=$("#hc").value.trim();
   if(editId&&hs!==""){hv=Math.round(num(hs));const mx=cd?cd.f:eggs;if(!(hv>=0&&hv<=mx))return alert("عدد الفاقس يجب أن يكون بين 0 و"+mx)}
-  const cev=$("#cegg").value.trim(),clv=$("#cel").value.trim();
-  const ceg=cev===""?0:num(cev),clw=clv===""?0:num(clv);
-  if(!(ceg>=0&&clw>=0))return alert("اكتب مبلغ التكلفة بأرقام صحيحة");
-  const cost=(ceg||clw)?{egg:ceg,elw:clw}:null;
+  const cev=$("#cegg").value.trim(),ceg=cev===""?0:num(cev);
+  if(!(ceg>=0))return alert("اكتب مبلغ التكلفة بأرقام صحيحة");
+  const oldEl=editId?((S.b.find(x=>x.id==editId)||{}).cost||{}).el:undefined;
+  const cost=(ceg||(oldEl&&Object.keys(oldEl).length))?Object.assign({egg:ceg},oldEl?{el:oldEl}:{}):null;
   const name=$("#nm").value.trim()||sp[0],iv=24/tpd;
   if(!editId){
     const b={id:S.n++,name,sp:i,eggs,start,days,lock:sp[2],iv,log:[]};
@@ -487,6 +499,7 @@ $("#list").onclick=e=>{
   if(a==="edit")openSheet(b);
   if(a==="cand")openSheet(b,"#cl");
   if(a==="res")openSheet(b,"#hc");
+  if(a==="elec")openElec(b);
   if(a==="undo"&&b.log&&b.log.length){b.log.pop();save();render()}
   if(a==="arch"&&confirm("نقل «"+b.name+"» إلى سجل الدفعات المنتهية؟")){b.arch=1;save();plan(b);render()}
 };
@@ -507,7 +520,7 @@ function showHistory(){
   if(done.length)lines.push("متوسط نسبة الفقس في "+done.length+" دفعات: "+pc(sh,sf)+"%");
   if(withCost.length)lines.push("إجمالي التكاليف: "+money(tc)+(chicks?" · متوسط تكلفة الفرخ "+money(tc/chicks):""));
   $("#hys").innerHTML=h.length?lines.join("<br>"):"لا توجد دفعات في السجل بعد. تنتقل إليه الدفعة تلقائياً بعد تسجيل نتيجة الفقس.";
-  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
+  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
   $("#hy").hidden=false;
 }
 $("#hsb").onclick=showHistory;
@@ -515,6 +528,7 @@ $("#hyclose").onclick=()=>{$("#hy").hidden=true};
 $("#hyl").onclick=e=>{
   const a=e.target.dataset.h;if(!a)return;
   const id=+e.target.closest(".hrow").dataset.id,b=S.b.find(x=>x.id==id);if(!b)return;
+  if(a==="el")openElec(b);
   if(a==="ed"){$("#hy").hidden=true;$("#stg").hidden=true;openSheet(b)}
   if(a==="re"){delete b.arch;b.keep=1;save();plan(b);render();showHistory()}
   if(a==="del"&&confirm("حذف «"+b.name+"» نهائياً؟ لا يمكن التراجع.")){S.b=S.b.filter(x=>x.id!=id);save();render();showHistory()}
@@ -546,6 +560,29 @@ $("#rreset").onclick=async()=>{
   rshow();for(const b of S.b)await plan(b);rmsg("عادت النغمة الافتراضية ✓");
 };
 
+/* ---------- كهرباء كل أسبوع ---------- */
+let elId=null;
+const sd=t=>{const d=new Date(t);return p2(d.getDate())+"/"+p2(d.getMonth()+1)};
+function openElec(b){
+  elId=b.id;const tw=Math.ceil(b.days/7),w=Math.min(tw,weeksOf(b)),el=(b.cost&&b.cost.el)||{};
+  $("#elh").textContent="كهرباء: "+b.name;
+  let h="";for(let i=1;i<=w;i++){const a=b.start+(i-1)*7*DAY,z=Math.min(b.start+i*7*DAY,b.start+b.days*DAY);
+    h+=`<label>الأسبوع ${i} · ⁦${sd(a)} – ${sd(z)}⁩<input type="number" inputmode="decimal" min="0" step="any" data-w="${i}" value="${el[i]!=null?el[i]:""}"></label>`}
+  $("#ell").innerHTML=h;elTotal();$("#el").hidden=false;
+}
+function elTotal(){let n=0,c=0;document.querySelectorAll("#ell input").forEach(i=>{if(i.value!==""&&num(i.value)>=0){n+=num(i.value);c++}});$("#elt").textContent=c?"إجمالي الكهرباء: "+money(n)+" ("+c+" أسبوع)":""}
+$("#ell").oninput=elTotal;
+$("#elcl").onclick=()=>{$("#el").hidden=true};
+$("#elsv").onclick=()=>{
+  const b=S.b.find(x=>x.id==elId);if(!b)return $("#el").hidden=true;
+  const el={};let bad=false;
+  document.querySelectorAll("#ell input").forEach(i=>{if(i.value==="")return;const v=num(i.value);if(!(v>=0))bad=true;else el[i.dataset.w]=v});
+  if(bad)return alert("اكتب المبالغ بأرقام صحيحة");
+  const c=b.cost||{egg:0};if(Object.keys(el).length)c.el=el;else delete c.el;
+  if(c.egg||c.el)b.cost=c;else delete b.cost;
+  save();plan(b);render();$("#el").hidden=true;if(!$("#hy").hidden)showHistory();
+};
+
 /* ---------- النسخة الاحتياطية ---------- */
 const bmsg=t=>$("#bmsg").textContent=t;
 $("#bkb").onclick=()=>{$("#bt2").value=JSON.stringify({v:1,n:S.n,b:S.b,q:S.q,cur:S.cur});bmsg("");$("#bk").hidden=false};
@@ -569,6 +606,7 @@ $("#bimp").onclick=async()=>{
 };
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)S.b.forEach(plan)});
 
+S.b.forEach(b=>{if(b.cost&&b.cost.elw>0&&!b.cost.el){const el={};for(let i=1;i<=Math.max(1,weeksOf(b));i++)el[i]=b.cost.elw;b.cost.el=el}if(b.cost)delete b.cost.elw});save();
 S.b.forEach(plan);render();setInterval(tick,1000);
 </script>
 </body>
