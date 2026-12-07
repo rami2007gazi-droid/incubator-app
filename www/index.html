@@ -216,6 +216,15 @@ dl.facts.main dd{font-size:15px}
 <script>
 const DAY=864e5,HR=36e5,$=s=>document.querySelector(s);
 const SP=[["دجاج",21,3],["بط",28,3],["بط مسكوفي",35,3],["إوز",30,3],["رومي",28,3],["سمان",17,3],["حمام",18,2],["نعام",42,3],["مخصص",21,3]];
+// رعاية الصوص حسب العمر: [من يوم، العنوان، الشرح، حرارة المدفأة°م]
+const CK={
+c:{n:42,s:[[0,"الأسبوع الأول: الأهم","ضع الصيصان تحت مدفأة وقدّم ماءً نظيفاً قريباً (أضف سكراً أو فيتامينات بالماء أول يومين) وعلفاً بادئاً مفتتاً. راقب سلوكها: التجمّع تحت المدفأة يعني برداً، والابتعاد يعني حرّاً.","35–33"],[7,"الأسبوع الثاني","اخفض الحرارة درجة كل يومين تقريباً. نظّف الفرشة كلما ابتلّت، وتجنّب الرطوبة العالية لأنها تسبّب الأمراض.","32–30"],[14,"الأسبوع الثالث","يبدأ الريش بالظهور. وسّع المكان وأضف مساحة للأكل والشرب. اسأل بيطرياً عن برنامج التطعيم المناسب لمنطقتك.","29–27"],[21,"الأسبوع الرابع","تخفّ حاجتها للدفء تدريجياً. ابدأ بتهوية أفضل وتعويدها على حرارة الغرفة نهاراً.","26–24"],[28,"الأسبوع الخامس","غالباً يكتمل الريش. أبقِ المدفأة ليلاً فقط عند البرد.","23–21"],[35,"الأسبوع السادس","اقترب الفطام عن المدفأة. انتقل تدريجياً إلى علف النمو حسب توصية بيطري أو مورّد العلف.","حرارة الجو"]]},
+w:{n:28,s:[[0,"الأسبوع الأول","الصيصان المائية تحتاج ماءً كثيراً للشرب (لا تدعه عميقاً لئلا تغرق) وعلفاً بادئاً. الفرشة تبتلّ بسرعة فبدّلها كثيراً.","32–30"],[7,"الأسبوع الثاني","خفّض الحرارة. يمكنها بدء السباحة القصيرة في ماء دافئ بإشراف.","29–27"],[14,"الأسبوع الثالث","يتغيّر الزغب إلى ريش. وسّع المكان وحافظ على جفاف الفرشة.","26–24"],[21,"الأسبوع الرابع","شبه مستغنية عن التدفئة. أبقِ الدفء ليلاً عند البرد فقط.","حرارة الجو"]]},
+q:{n:28,s:[[0,"الأسبوع الأول","السمان الصغير حسّاس جداً للبرد. استخدم علفاً بادئاً عالي البروتين مطحوناً ناعماً، وضع صحن ماء ضحلاً جداً (أضف حصى لئلا تغرق).","35–33"],[7,"الأسبوع الثاني","خفّض الحرارة بسرعة. يبدأ الريش بالنمو.","31–29"],[14,"الأسبوع الثالث","يكتمل الريش تقريباً. نظّف الفرشة باستمرار.","27–25"],[21,"الأسبوع الرابع","شبه مستغنٍ عن التدفئة. تأكّد من تهوية جيدة.","حرارة الجو"]]},
+p:{n:28,s:[[0,"الأسبوع الأول","الزغاليل تحتاج تغذية دقيقة (يطعمها الأبوان عادة بحليب الحوصلة). عند الفقس صناعياً استشر مربياً أو بيطرياً للتغذية اليدوية، وأبقِها دافئة جداً.","35–33"],[7,"الأسبوع الثاني","اخفض الحرارة تدريجياً وراقب امتلاء الحوصلة بعد كل وجبة.","32–29"],[14,"الأسبوع الثالث","يبدأ الريش. ابدأ بتقديم حبوب ناعمة بجانب التغذية.","28–26"],[21,"الأسبوع الرابع","تتعلّم الأكل والشرب وحدها. أبقِ الدفء ليلاً عند البرد.","25–22"]]}
+};
+const ckOf=b=>CK[b.sp===1||b.sp===2||b.sp===3?"w":b.sp===5?"q":b.sp===6?"p":"c"];
+const ckStage=(k,d)=>{let g=k.s[0];k.s.forEach(x=>{if(d>=x[0])g=x});return g};
 const EG="M50 4C74 4 92 52 92 82c0 26-19 44-42 44S8 108 8 82C8 52 26 4 50 4Z";
 const LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
 const RP=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.RingtonePicker;
@@ -246,11 +255,11 @@ const money=n=>"\u2066"+(+(+n).toFixed(2))+"\u2069"+(S.cur?" "+esc(S.cur):"");
 function weeksOf(b){const n=Date.now();if(n<b.start)return 0;return Math.min(Math.ceil(b.days/7),Math.max(1,Math.ceil((n-b.start)/(7*DAY))))}
 function costOf(b){const c=b.cost||{},egg=+c.egg||0,el=c.el||{},ks=Object.keys(el).filter(k=>+el[k]>=0&&el[k]!==""&&el[k]!=null),sum=ks.reduce((n,k)=>n+(+el[k]),0);return{egg,el:sum,n:ks.length,tot:egg+sum,has:egg>0||ks.length>0}}
 function costRows(b){const k=costOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div><div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>`}
-function elBtn(b){const w=weeksOf(b);if(w<1)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
+function elBtn(b){const w=weeksOf(b);if(w<1||Date.now()>=b.start+b.days*DAY)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
 function autoArch(){
   const now=Date.now();let ch=false;
   S.b.forEach(b=>{if(b.arch||b.keep)return;const h=b.start+b.days*DAY;
-    if(now>=h&&(b.res!=null||now>=h+2*DAY)){b.arch=1;ch=true;plan(b);toast("نُقلت «"+b.name+"» إلى سجل الدفعات المنتهية")}});
+    if(now>=h+ckOf(b).n*DAY){b.arch=1;ch=true;plan(b);toast("نُقلت «"+b.name+"» إلى سجل الدفعات المنتهية")}});
   if(ch){save();render()}
 }
 const Q=()=>S.q||(S.q={on:false,f:"23:00",t:"05:00"});
@@ -270,6 +279,7 @@ function ev(b){
   if(b.cost)for(let w=1;w*7*DAY<=b.days*DAY;w++)o.push({at:b.start+w*7*DAY,t:"⚡ سجّل كهرباء الأسبوع "+w,b:b.name+": سجّل مبلغ كهرباء هذا الأسبوع في التطبيق"});
   o.push({at:hatch-DAY,t:"⏳ باقي يوم على الفقس",b:b.name+": يبدأ الفقس غداً"});
   o.push({at:hatch,t:"🐣 موعد الفقس",b:b.name+": حان موعد الفقس!"});
+  const ck=ckOf(b);ck.s.slice(1).forEach(g=>o.push({at:hatch+g[0]*DAY,t:"🐥 "+g[1],b:b.name+": عمر الصيصان "+g[0]+" يوماً. حرارة المدفأة المناسبة الآن "+g[3]+(g[3].indexOf("حرارة")<0?"°م":"")}));
   return o.sort((a,c)=>a.at-c.at);
 }
 // إيقاف صوت التقليب المتكرر: يُزيل الإشعارات الظاهرة ويُسكت تنبيه الشاشة
@@ -323,12 +333,16 @@ function tipHtml(b,c){
   const pre=c.now<b.start,post=c.now>=c.hatch;
   let tt,ds,tl;
   if(pre){tt="لم تبدأ الحضانة بعد";ds="شغّل الحاضنة قبل وضع البيض بساعات حتى تثبت الحرارة والرطوبة.";tl=T+" · "+H(th[1])}
-  else if(post){tt="حان الفقس";ds="اترك المواليد تجفّ داخل الحاضنة قبل نقلها.";tl=T+" · "+H(th[2])}
+  else if(post){
+    const d=Math.floor((c.now-c.hatch)/DAY),k=ckOf(b),g=ckStage(k,d);
+    if(d<1){tt="حان الفقس";ds="اترك المواليد تجفّ داخل الحاضنة 12–24 ساعة قبل نقلها إلى المدفأة. ثم تابع عمر الصوص هنا.";tl=T+" · "+H(th[2])}
+    else{tt="🐥 "+g[1]+" · عمر الصوص "+d+" يوماً";ds=g[2];tl="🌡️ المدفأة: <bdi>"+g[3]+"</bdi>"+(g[3].indexOf("حرارة")<0?"°م":"")+" · يُنتهى من الرعاية بعد "+k.n+" يوماً"}
+  }
   else{
     const g=STG.find(x=>f<x[0]);tt=g[1];ds=g[2];
     tl=c.cls==="no"?T+" · 💧 ارفع الرطوبة إلى <bdi>"+th[2]+"</bdi> ولا تقلّب":T+" · "+H(th[1]);
   }
-  return `<div class="tt">${tt}</div><p>${ds}</p><p class="tl">${tl}</p><small>القيم تقريبية، واتّبع إرشادات جهازك إن اختلفت.</small>`;
+  return `<div class="tt">${tt}</div><p>${ds}</p><p class="tl">${tl}</p><small>${post?"قيم عامة تقريبية، وللتطعيم والأدوية راجع بيطرياً.":"القيم تقريبية، واتّبع إرشادات جهازك إن اختلفت."}</small>`;
 }
 
 /* ---------- الحساب والعرض ---------- */
@@ -339,7 +353,7 @@ function calc(b){
   if(now<stop){const bs=b.tb||b.start,k=Math.max(b.tb?0:1,Math.floor((now-bs)/iv)+1);let kk=k,n=bs+kk*iv;for(let g=0;g<400&&n<stop&&inQuiet(n);g++){kk++;n=bs+kk*iv}if(n<stop)next=n}
   let st="🔄 مرحلة التقليب",cls="";
   if(now<b.start){st="⏰ لم تبدأ بعد"}
-  else if(now>=hatch){st="🐣 حان موعد الفقس";cls="ok"}
+  else if(now>=hatch){st=now-hatch<DAY?"🐣 يوم الفقس":"🐥 رعاية الصوص";cls="ok"}
   else if(now>=stop){st="⛔ تثبيت: لا تقلّب";cls="no"}
   return{age,hatch,stop,next,st,cls,now,pct:Math.min(100,age/(b.days*DAY)*100)};
 }
@@ -369,15 +383,15 @@ function render(){
   <div class="top">
     <svg class="egg" viewBox="0 0 100 130" aria-hidden="true"><defs><clipPath id="e${b.id}"><path d="${EG}"/></clipPath></defs><path class="eshell" d="${EG}"/><g clip-path="url(#e${b.id})"><rect class="efill" data-k="fill" x="0" y="4" width="100" height="122" style="transform:translateY(124px)"/><ellipse class="emb" data-k="emb" cx="50" cy="90" rx="22" ry="28" style="transform:scale(.1)"/></g><path class="eline" d="${EG}"/></svg>
     <div class="info"><h2>${esc(b.name)}</h2><div class="muted">${b.eggs} بيضة${spName(b)?" · "+esc(spName(b)):""}</div>
-    <div class="day"><b data-k="dayn"></b> <span class="of">من ${b.days} يوماً</span></div><span class="stage ${c.cls}" data-k="st"></span></div>
+    <div class="day"><b data-k="dayn"></b> <span class="of">${c.now>=c.hatch?"من "+ckOf(b).n+" يوماً رعاية":"من "+b.days+" يوماً"}</span></div><span class="stage ${c.cls}" data-k="st"></span></div>
   </div>
-  <div class="turn" data-k="turn"><div class="lb">التقليب القادم (${times(24/b.iv)} يومياً)</div><div class="cd" data-k="nx"></div><div class="nd" data-k="nxd"></div><button class="done" data-a="turn">تم التقليب</button>${b.log&&b.log.length?`<button class="undo" data-a="undo">↩ تراجع عن تقليب ${fd(b.log[b.log.length-1])}</button>`:""}</div>
+  ${c.now>=c.hatch?"":`<div class="turn" data-k="turn"><div class="lb">التقليب القادم (${times(24/b.iv)} يومياً)</div><div class="cd" data-k="nx"></div><div class="nd" data-k="nxd"></div><button class="done" data-a="turn">تم التقليب</button>${b.log&&b.log.length?`<button class="undo" data-a="undo">↩ تراجع عن تقليب ${fd(b.log[b.log.length-1])}</button>`:""}</div>`}
   <div class="tip" data-k="tip"></div>
   <dl class="facts main">
-    <div><dt>عمر الفقاسة</dt><dd data-k="age"></dd></div>
-    <div><dt>المتبقي للفقس</dt><dd data-k="left"></dd></div>
+    <div><dt>${c.now>=c.hatch?"عمر الصوص":"عمر الفقاسة"}</dt><dd data-k="age"></dd></div>
+    <div><dt>${c.now>=c.hatch?"المتبقي للرعاية":"المتبقي للفقس"}</dt><dd data-k="left"></dd></div>
   </dl>
-  ${cand(b,c)}
+  ${c.now>=c.hatch&&!b.cand?"":cand(b,c)}
   ${resBox(b,c)}
   <details class="more" data-id="${b.id}"${OPEN.has(b.id)?" open":""}><summary>كل المواعيد</summary>
   <dl class="facts">
@@ -398,16 +412,18 @@ function tick(){
     const el=$('.batch[data-id="'+b.id+'"]');if(!el)return;
     const c=calc(b),q=k=>el.querySelector('[data-k="'+k+'"]');
     if(el.dataset.cd!=(c.age>=5*DAY?1:0)+(c.now>=c.hatch?2:0)){render();return}
-    q("age").textContent=dur(c.age);
+    const ck=c.now>=c.hatch;
+    q("age").textContent=ck?dur(c.now-c.hatch):dur(c.age);
     q("fill").style.transform="translateY("+(122*(1-c.pct/100))+"px)";
     q("emb").style.transform="scale("+(0.12+0.88*c.pct/100)+")";
     const th=tipHtml(b,c);if(el.dataset.th!==th){q("tip").innerHTML=th;el.dataset.th=th}
-    q("dayn").textContent="اليوم "+Math.min(b.days,Math.floor(c.age/DAY)+1);
-    q("left").textContent=c.now>=c.hatch?"انتهت المدة":dur(c.hatch-c.now);
+    q("dayn").textContent=ck?"الصوص يوم "+(Math.floor((c.now-c.hatch)/DAY)+1):"اليوم "+Math.min(b.days,Math.floor(c.age/DAY)+1);
+    q("left").textContent=ck?dur(Math.max(0,c.hatch+ckOf(b).n*DAY-c.now)):dur(c.hatch-c.now);
     q("st").textContent=c.st;
+    if(!ck){
     q("nx").textContent=c.next?dur(c.next-c.now):"—";
     q("nxd").textContent=c.next?"الموعد: "+fd(c.next):(c.now>=c.stop?"انتهى التقليب":(S.q&&S.q.on?"كل المواعيد القادمة ضمن ساعات الهدوء":""));
-    q("turn").classList.toggle("off",!c.next);
+    q("turn").classList.toggle("off",!c.next);}
   });
 }
 
