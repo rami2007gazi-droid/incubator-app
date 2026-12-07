@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,3 +19,13 @@ jobs:
         with:
           name: incubator-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK as a release (direct download, no zip)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk المفقسة.apk
+          cp المفقسة.apk incubator.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest incubator.apk --title "المفقسة - آخر نسخة" --notes "حمّل incubator.apk مباشرة وثبّته على هاتفك." --target "$GITHUB_SHA"
