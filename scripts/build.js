@@ -97,6 +97,7 @@ if (fs.existsSync(iconsDir)) {
   const plugin = fs.readFileSync(path.join("native", "RingtonePickerPlugin.java"), "utf8").replace(/__PKG__/g, pkg);
   fs.writeFileSync(path.join(path.dirname(main), "RingtonePickerPlugin.java"), plugin);
   fs.writeFileSync(path.join(path.dirname(main), "AlarmService.java"), fs.readFileSync(path.join("native", "AlarmService.java"), "utf8").replace(/__PKG__/g, pkg));
+  fs.writeFileSync(path.join(path.dirname(main), "BackupPlugin.java"), fs.readFileSync(path.join("native", "BackupPlugin.java"), "utf8").replace(/__PKG__/g, pkg));
   fs.writeFileSync(main, `package ${pkg};
 
 import android.os.Bundle;
@@ -106,6 +107,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RingtonePickerPlugin.class);
+        registerPlugin(BackupPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

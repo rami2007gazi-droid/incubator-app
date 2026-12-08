@@ -227,7 +227,9 @@ dl.facts.main dd{font-size:15px}
 <div id="bk" class="ov" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="bh">
     <h2 id="bh">نسخة احتياطية</h2>
-    <p class="hint">انسخ النص أدناه واحفظه في ملاحظاتك أو أرسله لنفسك. للاسترجاع الصق النص هنا ثم اضغط «استيراد».</p>
+    <div class="hint" id="abs" role="status"></div>
+    <div class="row"><button id="bfile">حفظ في ملف</button><button id="brest">استعادة من ملف</button></div>
+    <p class="hint" style="margin-top:16px">أو انسخ النص أدناه واحفظه في ملاحظاتك. للاسترجاع الصق النص هنا ثم اضغط «استيراد».</p>
     <textarea id="bt2" rows="8" spellcheck="false"></textarea>
     <div class="hint" id="bmsg" role="status"></div>
     <div class="row"><button id="bcopy">نسخ النص</button><button id="bimp" style="background:var(--bg);color:var(--ink)">استيراد</button></div>
@@ -249,6 +251,7 @@ const ckOf=b=>CK[b.sp===1||b.sp===2||b.sp===3?"w":b.sp===5?"q":b.sp===6?"p":"c"]
 const ckStage=(k,d)=>{let g=k.s[0];k.s.forEach(x=>{if(d>=x[0])g=x});return g};
 const EG="M50 4C74 4 92 52 92 82c0 26-19 44-42 44S8 108 8 82C8 52 26 4 50 4Z";
 const LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
+const BK=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Backup;
 const RP=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.RingtonePicker;
 let RING=null;try{RING=JSON.parse(localStorage.getItem("incRing")||"null")}catch(e){}
 const chId=()=>RING&&RING.ch?RING.ch:"hatch2";
@@ -401,7 +404,7 @@ function render(){
   const L=$("#list");
   const act=S.b.filter(b=>!b.arch);
   $("#hs").textContent=act.length?(act.length===1?"دفعة واحدة":act.length+" دفعات"):"لا توجد دفعات";
-  if(!act.length){L.innerHTML=`<div class="empty"><svg viewBox="0 0 100 130" aria-hidden="true"><path d="${EG}" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="6 6"/></svg><b>لا توجد دفعات بعد</b>اضغط «دفعة جديدة» لتبدأ متابعة أول بيضة.</div>`;return}
+  if(!act.length){L.innerHTML=`<div class="empty"><svg viewBox="0 0 100 130" aria-hidden="true"><path d="${EG}" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="6 6"/></svg><b>لا توجد دفعات بعد</b>اضغط «دفعة جديدة» لتبدأ متابعة أول بيضة.<button class="edit" data-a="rest" style="margin-top:16px">استعادة من نسخة احتياطية</button></div>`;return}
   L.innerHTML=act.map(b=>{const c=calc(b);return `<article class="batch" data-id="${b.id}" data-cd="${(c.age>=5*DAY?1:0)+(c.now>=c.hatch?2:0)}">
   <div class="top">
     <svg class="egg" viewBox="0 0 100 130" aria-hidden="true"><defs><clipPath id="e${b.id}"><path d="${EG}"/></clipPath></defs><path class="eshell" d="${EG}"/><g clip-path="url(#e${b.id})"><rect class="efill" data-k="fill" x="0" y="4" width="100" height="122" style="transform:translateY(124px)"/><ellipse class="emb" data-k="emb" cx="50" cy="90" rx="22" ry="28" style="transform:scale(.1)"/></g><path class="eline" d="${EG}"/></svg>
@@ -535,6 +538,7 @@ $("#dl").onclick=()=>{
 
 $("#list").onclick=e=>{
   const a=e.target.dataset.a;if(!a)return;
+  if(a==="rest")return $("#bkb").click();
   const id=+e.target.closest(".batch").dataset.id,b=S.b.find(x=>x.id==id);if(!b)return;
   if(a==="turn"){(b.log=b.log||[]).push(Date.now());save();stopAlarm();render()}
   if(a==="edit")openSheet(b);
@@ -665,30 +669,54 @@ $("#pfsv").onclick=()=>{
 
 /* ---------- النسخة الاحتياطية ---------- */
 const bmsg=t=>$("#bmsg").textContent=t;
-$("#bkb").onclick=()=>{$("#bt2").value=JSON.stringify({v:1,n:S.n,b:S.b,q:S.q,cur:S.cur});bmsg("");$("#bk").hidden=false};
+const snap=()=>JSON.stringify({v:1,n:S.n,b:S.b,q:S.q,cur:S.cur});
+let LBK=0,lastSnap="";try{LBK=+localStorage.getItem("incLB")||0}catch(e){}
+// نسخة تلقائية بصمت إلى مجلد التنزيلات عند فتح التطبيق وعند الخروج منه إن تغيّرت البيانات
+async function autoBackup(){
+  if(!BK||!S.b.length)return;
+  const t=snap(),now=Date.now();
+  if(t===lastSnap||now-LBK<10*60e3)return;
+  try{await BK.auto({name:"hatchery-backup.json",text:t});lastSnap=t;LBK=now;try{localStorage.setItem("incLB",String(now))}catch(e){}}catch(e){}
+}
+const absShow=()=>{$("#abs").textContent=BK?(LBK?"آخر نسخة تلقائية: "+fd(LBK)+" في مجلد التنزيلات باسم hatchery-backup.json":"سيحفظ التطبيق نسخة تلقائية في مجلد التنزيلات كلما تغيّرت بياناتك."):"الحفظ في ملف يعمل داخل تطبيق أندرويد فقط."};
+$("#bkb").onclick=()=>{$("#bt2").value=snap();bmsg("");absShow();$("#bk").hidden=false};
 $("#bclose").onclick=()=>{$("#bk").hidden=true};
 $("#bcopy").onclick=async()=>{
-  const ta=$("#bt2");ta.value=JSON.stringify({v:1,n:S.n,b:S.b,q:S.q,cur:S.cur});
+  const ta=$("#bt2");ta.value=snap();
   try{await navigator.clipboard.writeText(ta.value);bmsg("تم النسخ ✓")}
   catch(e){ta.focus();ta.select();try{document.execCommand("copy");bmsg("تم النسخ ✓")}catch(_){bmsg("حدّد النص وانسخه يدوياً")}}
 };
-$("#bimp").onclick=async()=>{
-  let d;try{d=JSON.parse($("#bt2").value)}catch(e){return bmsg("النص غير صالح. تأكد من لصق النسخة كاملة.")}
+// يتحقق من النص ويستبدل به الدفعات. يعيد رسالة خطأ أو "" عند النجاح
+async function doImport(txt){
+  let d;try{d=JSON.parse(txt)}catch(e){return "النص غير صالح. تأكد من اختيار ملف النسخة كاملاً."}
   const ok=x=>x&&[x.id,x.eggs,x.start,x.days,x.lock,x.iv].every(v=>typeof v==="number"&&isFinite(v))&&typeof x.name==="string"&&x.iv>0&&x.iv<=24&&x.days<=120&&x.eggs>=1
     &&(x.cand==null||(typeof x.cand.c==="number"&&typeof x.cand.f==="number"))&&(x.res==null||typeof x.res==="number")&&(x.log==null||Array.isArray(x.log))&&(x.cost==null||typeof x.cost==="object")&&(x.sale==null||typeof x.sale==="object");
-  if(!d||!Array.isArray(d.b)||!d.b.every(ok))return bmsg("النص غير صالح. تأكد من لصق النسخة كاملة.");
-  if(!confirm("سيستبدل الاستيراد كل الدفعات الحالية بـ "+d.b.length+" دفعة. متابعة؟"))return;
+  if(!d||!Array.isArray(d.b)||!d.b.every(ok))return "النص غير صالح. تأكد من اختيار ملف النسخة كاملاً.";
+  if(!confirm("سيستبدل الاستيراد كل الدفعات الحالية بـ "+d.b.length+" دفعة. متابعة؟"))return "تم الإلغاء.";
   for(const b of S.b){b.gone=1;await plan(b)}
   if(d.q&&typeof d.q==="object")S.q=d.q;
   if(typeof d.cur==="string")S.cur=d.cur;
   S.b=d.b;S.n=Math.max(+d.n||1,...d.b.map(x=>x.id+1),1);save();
   for(const b of S.b)await plan(b);
-  render();$("#bk").hidden=true;
+  render();$("#bk").hidden=true;toast("تمت استعادة "+d.b.length+" دفعة ✓");
+  return "";
+}
+$("#bimp").onclick=async()=>{const m=await doImport($("#bt2").value);if(m)bmsg(m)};
+$("#bfile").onclick=async()=>{
+  if(!BK)return bmsg("الحفظ في ملف يعمل داخل تطبيق أندرويد فقط.");
+  const d=new Date(),nm="hatchery-backup-"+d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+".json";
+  try{const r=await BK.saveAs({name:nm,text:snap()});if(r&&r.cancelled)return;bmsg("تم الحفظ ✓ في المكان الذي اخترته.")}
+  catch(e){bmsg("تعذّر حفظ الملف.")}
 };
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)S.b.forEach(plan)});
+$("#brest").onclick=async()=>{
+  if(!BK)return bmsg("الاستعادة من ملف تعمل داخل تطبيق أندرويد فقط.");
+  try{const r=await BK.restore();if(r&&r.cancelled)return;const m=await doImport(r.text||"");if(m)bmsg(m)}
+  catch(e){bmsg("تعذّرت قراءة الملف.")}
+};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)S.b.forEach(plan);autoBackup()});
 
 S.b.forEach(b=>{if(b.cost&&b.cost.elw>0&&!b.cost.el){const el={};for(let i=1;i<=Math.max(1,weeksOf(b));i++)el[i]=b.cost.elw;b.cost.el=el}if(b.cost)delete b.cost.elw});save();
-S.b.forEach(plan);render();setInterval(tick,1000);
+S.b.forEach(plan);render();setInterval(tick,1000);autoBackup();
 </script>
 </body>
 </html>

@@ -1,0 +1,170 @@
+package __PKG__;
+
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+
+import androidx.activity.result.ActivityResult;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * نسخ احتياطي إلى ملف خارج التطبيق.
+ * auto({name,text})   -> يكتب الملف في مجلد التنزيلات بصمت (أندرويد 10+)
+ * saveAs({name,text}) -> يفتح نافذة اختيار مكان الحفظ (تنزيلات، درايف...)
+ * restore()           -> يفتح نافذة اختيار ملف ويعيد نصه {text}
+ */
+@CapacitorPlugin(name = "Backup")
+public class BackupPlugin extends Plugin {
+
+    @PluginMethod
+    public void auto(PluginCall call) {
+        String name = call.getString("name", "hatchery-backup.json");
+        String text = call.getString("text", "");
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.reject("unsupported");
+            return;
+        }
+        try {
+            ContentResolver cr = getContext().getContentResolver();
+            Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            Uri target = null;
+            Cursor c = cr.query(coll, new String[]{MediaStore.Downloads._ID},
+                    MediaStore.Downloads.DISPLAY_NAME + "=?", new String[]{name}, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) target = ContentUris.withAppendedId(coll, c.getLong(0));
+                } finally {
+                    c.close();
+                }
+            }
+            if (target == null) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                v.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                target = cr.insert(coll, v);
+            }
+            if (target == null) {
+                call.reject("insert failed");
+                return;
+            }
+            OutputStream os = cr.openOutputStream(target, "wt");
+            if (os == null) {
+                call.reject("open failed");
+                return;
+            }
+            try {
+                os.write(text.getBytes(StandardCharsets.UTF_8));
+            } finally {
+                os.close();
+            }
+            JSObject r = new JSObject();
+            r.put("path", "Download/" + name);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("auto failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void saveAs(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "hatchery-backup.json"));
+        startActivityForResult(call, i, "onSaved");
+    }
+
+    @ActivityCallback
+    private void onSaved(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            JSObject r = new JSObject();
+            r.put("cancelled", true);
+            call.resolve(r);
+            return;
+        }
+        try {
+            OutputStream os = getContext().getContentResolver().openOutputStream(data.getData(), "wt");
+            if (os == null) {
+                call.reject("open failed");
+                return;
+            }
+            try {
+                os.write(call.getString("text", "").getBytes(StandardCharsets.UTF_8));
+            } finally {
+                os.close();
+            }
+            JSObject r = new JSObject();
+            r.put("uri", data.getData().toString());
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("save failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void restore(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(call, i, "onRestored");
+    }
+
+    @ActivityCallback
+    private void onRestored(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            JSObject r = new JSObject();
+            r.put("cancelled", true);
+            call.resolve(r);
+            return;
+        }
+        try {
+            InputStream in = getContext().getContentResolver().openInputStream(data.getData());
+            if (in == null) {
+                call.reject("open failed");
+                return;
+            }
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            try {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    bo.write(buf, 0, n);
+                    if (bo.size() > 8 * 1024 * 1024) {
+                        call.reject("file too large");
+                        return;
+                    }
+                }
+            } finally {
+                in.close();
+            }
+            JSObject r = new JSObject();
+            r.put("text", new String(bo.toByteArray(), StandardCharsets.UTF_8));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("restore failed: " + e.getMessage());
+        }
+    }
+}
