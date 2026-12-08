@@ -76,6 +76,24 @@ public class BackupPlugin extends Plugin {
             } finally {
                 os.close();
             }
+            // الاحتفاظ بآخر keep نسخة مؤرّخة فقط (الملفات التي أنشأها التطبيق نفسه)
+            String prefix = call.getString("prefix", "");
+            int keep = call.getInt("keep", 0);
+            if (!prefix.isEmpty() && keep > 0) {
+                Cursor pc = cr.query(coll, new String[]{MediaStore.Downloads._ID},
+                        MediaStore.Downloads.DISPLAY_NAME + " LIKE ?", new String[]{prefix + "%"},
+                        MediaStore.Downloads.DISPLAY_NAME + " DESC");
+                if (pc != null) {
+                    try {
+                        int i = 0;
+                        while (pc.moveToNext()) {
+                            if (++i > keep) cr.delete(ContentUris.withAppendedId(coll, pc.getLong(0)), null, null);
+                        }
+                    } finally {
+                        pc.close();
+                    }
+                }
+            }
             JSObject r = new JSObject();
             r.put("path", "Download/" + name);
             call.resolve(r);

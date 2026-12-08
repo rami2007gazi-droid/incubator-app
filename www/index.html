@@ -672,13 +672,19 @@ const bmsg=t=>$("#bmsg").textContent=t;
 const snap=()=>JSON.stringify({v:1,n:S.n,b:S.b,q:S.q,cur:S.cur});
 let LBK=0,lastSnap="";try{LBK=+localStorage.getItem("incLB")||0}catch(e){}
 // نسخة تلقائية بصمت إلى مجلد التنزيلات عند فتح التطبيق وعند الخروج منه إن تغيّرت البيانات
+let LDAY="";try{LDAY=localStorage.getItem("incLD")||""}catch(e){}
 async function autoBackup(){
   if(!BK||!S.b.length)return;
-  const t=snap(),now=Date.now();
+  const t=snap(),now=Date.now(),d=new Date(),day=d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
+  // نسخة مؤرّخة لكل يوم (يُحتفظ بآخر 7)
+  if(day!==LDAY){
+    try{await BK.auto({name:"hatchery-backup-"+day+".json",text:t,prefix:"hatchery-backup-",keep:7});LDAY=day;try{localStorage.setItem("incLD",day)}catch(e){}}catch(e){}
+  }
+  // آخر نسخة دائماً محدّثة
   if(t===lastSnap||now-LBK<10*60e3)return;
   try{await BK.auto({name:"hatchery-backup.json",text:t});lastSnap=t;LBK=now;try{localStorage.setItem("incLB",String(now))}catch(e){}}catch(e){}
 }
-const absShow=()=>{$("#abs").textContent=BK?(LBK?"آخر نسخة تلقائية: "+fd(LBK)+" في مجلد التنزيلات باسم hatchery-backup.json":"سيحفظ التطبيق نسخة تلقائية في مجلد التنزيلات كلما تغيّرت بياناتك."):"الحفظ في ملف يعمل داخل تطبيق أندرويد فقط."};
+const absShow=()=>{$("#abs").textContent=BK?(LBK?"آخر نسخة تلقائية: "+fd(LBK)+". يُحفظ في مجلد التنزيلات ملف hatchery-backup.json (الأحدث) ونسخة لكل يوم، ويُبقى آخر 7 أيام.":"سيحفظ التطبيق في مجلد التنزيلات نسخة لكل يوم، ونسخة أحدث كلما تغيّرت بياناتك."):"الحفظ في ملف يعمل داخل تطبيق أندرويد فقط."};
 $("#bkb").onclick=()=>{$("#bt2").value=snap();bmsg("");absShow();$("#bk").hidden=false};
 $("#bclose").onclick=()=>{$("#bk").hidden=true};
 $("#bcopy").onclick=async()=>{
