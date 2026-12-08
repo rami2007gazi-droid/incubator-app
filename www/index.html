@@ -82,14 +82,21 @@ dl.facts.main dd{font-size:15px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:40;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;text-align:center;font-weight:700;opacity:0;pointer-events:none;transition:opacity .3s}
 #toast.on{opacity:1}
 .edit.warn{border-color:var(--yolk);color:var(--ink);background:var(--bg)}
+.pfs{margin-top:12px;padding:10px 14px;border-radius:16px;background:var(--bg)}
+.pfs div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:14px}
+.pfs div span{color:var(--mute)}.pfs b.tot{font-size:16px}.pfs b.gain{color:var(--moss)}.pfs b.loss{color:var(--ember)}
+.panel h3{font-size:15px;margin-top:20px;color:var(--ink)}
+.fe{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1.5px solid var(--line);font-size:13px}
+.fe span{flex:1;color:var(--mute)}.fe button{background:var(--bg);color:var(--ember);border-radius:10px;width:34px;height:34px;font-weight:800}
+.addrow{display:flex;gap:10px;margin-top:8px;align-items:stretch}.addrow input{margin-top:0;flex:1;min-width:0}.addrow button{padding:0 20px;border-radius:14px;background:var(--yolk);color:var(--on-yolk);font-weight:800}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .btns .edit{margin-top:0}
 .hrow{padding:12px 0;border-top:1.5px solid var(--line)}
 .hrow:first-of-type{border-top:0}
 .hrow b{font-size:16px}
 .hrow .muted{margin-top:2px}
-.hrow .acts{display:flex;gap:8px;margin-top:8px}
-.hrow .acts button{flex:1;padding:9px;border-radius:12px;background:var(--bg);color:var(--ink);font-weight:700;font-size:13px}
+.hrow .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.hrow .acts button{flex:1 1 28%;padding:9px;border-radius:12px;background:var(--bg);color:var(--ink);font-weight:700;font-size:13px}
 .hrow .acts button.d{color:var(--ember)}
 .empty{text-align:center;padding:56px 20px;color:var(--mute)}
 .empty svg{width:84px;margin-bottom:14px}
@@ -202,6 +209,21 @@ dl.facts.main dd{font-size:15px}
   </div>
 </div>
 
+<div id="pf" class="ov" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="pfh">
+    <h2 id="pfh">حسابات الدفعة</h2>
+    <div id="pfs" class="pfs" role="status"></div>
+    <h3>العلف</h3>
+    <div class="hint">سجّل كل مرة اشتريت فيها علفاً. تُجمع المبالغ تلقائياً.</div>
+    <div id="pfl"></div>
+    <div class="addrow"><input id="pfa" type="number" inputmode="decimal" min="0" step="any" placeholder="مبلغ العلف" aria-label="مبلغ العلف"><button id="pfadd">إضافة</button></div>
+    <h3>بيع الصيصان</h3>
+    <label>عدد الصيصان المباعة<input id="pfn" type="number" inputmode="numeric" min="0" step="1"></label>
+    <label>سعر الصوص الواحد<input id="pfp" type="number" inputmode="decimal" min="0" step="any"></label>
+    <div class="row"><button id="pfsv">حفظ</button><button id="pfcl">إلغاء</button></div>
+  </div>
+</div>
+
 <div id="bk" class="ov" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="bh">
     <h2 id="bh">نسخة احتياطية</h2>
@@ -253,8 +275,9 @@ SP.forEach((s,i)=>$("#sp").add(new Option(s[0]+(i<8?" ("+s[1]+" يوم)":""),i))
 let ttm;function toast(m){const e=$("#toast");e.textContent=m;e.classList.add("on");clearTimeout(ttm);ttm=setTimeout(()=>e.classList.remove("on"),3500)}
 const money=n=>"\u2066"+(+(+n).toFixed(2))+"\u2069"+(S.cur?" "+esc(S.cur):"");
 function weeksOf(b){const n=Date.now();if(n<b.start)return 0;return Math.min(Math.ceil(b.days/7),Math.max(1,Math.ceil((n-b.start)/(7*DAY))))}
-function costOf(b){const c=b.cost||{},egg=+c.egg||0,el=c.el||{},ks=Object.keys(el).filter(k=>+el[k]>=0&&el[k]!==""&&el[k]!=null),sum=ks.reduce((n,k)=>n+(+el[k]),0);return{egg,el:sum,n:ks.length,tot:egg+sum,has:egg>0||ks.length>0}}
-function costRows(b){const k=costOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div><div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>`}
+function costOf(b){const c=b.cost||{},egg=+c.egg||0,fl=Array.isArray(c.feed)?c.feed:[],feed=fl.reduce((n,x)=>n+(+x.a||0),0),el=c.el||{},ks=Object.keys(el).filter(k=>+el[k]>=0&&el[k]!==""&&el[k]!=null),sum=ks.reduce((n,k)=>n+(+el[k]),0);return{egg,el:sum,feed,n:ks.length,tot:egg+sum+feed,has:egg>0||ks.length>0||feed>0}}
+function saleOf(b){const s=b.sale||{},n=+s.n||0,p=+s.p||0,rev=n*p;return{n,p,rev,has:rev>0,net:rev-costOf(b).tot}}
+function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${k.feed>0?`<div><dt>العلف</dt><dd>${money(k.feed)}</dd></div>`:""}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${sl.net>=0?"صافي الربح":"صافي الخسارة"}</dt><dd>${money(Math.abs(sl.net))}</dd></div>`:""}`}
 function elBtn(b){const w=weeksOf(b);if(w<1||Date.now()>=b.start+b.days*DAY)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
 function autoArch(){
   const now=Date.now();let ch=false;
@@ -402,7 +425,7 @@ function render(){
     ${costRows(b)}
     <div class="wide"><dt>آخر تقليب</dt><dd>${b.log&&b.log.length?fd(b.log[b.log.length-1]):"لم يُسجَّل بعد"}</dd></div>
   </dl></details>
-  <div class="btns">${elBtn(b)}<button class="edit" data-a="edit"${weeksOf(b)<1?' style="grid-column:1/-1"':""}>تعديل الدفعة</button></div></article>`}).join("");
+  <div class="btns">${elBtn(b)}<button class="edit" data-a="edit"${weeksOf(b)<1||c.now>=c.hatch?' style="grid-column:1/-1"':""}>تعديل الدفعة</button><button class="edit" data-a="pf" style="grid-column:1/-1">💰 الحسابات والربح</button></div></article>`}).join("");
   void L.offsetHeight;
   tick();
 }
@@ -485,8 +508,8 @@ $("#sv").onclick=()=>{
   if(editId&&hs!==""){hv=Math.round(num(hs));const mx=cd?cd.f:eggs;if(!(hv>=0&&hv<=mx))return alert("عدد الفاقس يجب أن يكون بين 0 و"+mx)}
   const cev=$("#cegg").value.trim(),ceg=cev===""?0:num(cev);
   if(!(ceg>=0))return alert("اكتب مبلغ التكلفة بأرقام صحيحة");
-  const oldEl=editId?((S.b.find(x=>x.id==editId)||{}).cost||{}).el:undefined;
-  const cost=(ceg||(oldEl&&Object.keys(oldEl).length))?Object.assign({egg:ceg},oldEl?{el:oldEl}:{}):null;
+  const oldC=editId?((S.b.find(x=>x.id==editId)||{}).cost||{}):{};
+  const cost=(ceg||Object.keys(oldC.el||{}).length||(oldC.feed||[]).length)?Object.assign({},oldC,{egg:ceg}):null;
   const name=$("#nm").value.trim()||sp[0],iv=24/tpd;
   if(!editId){
     const b={id:S.n++,name,sp:i,eggs,start,days,lock:sp[2],iv,log:[]};
@@ -518,6 +541,7 @@ $("#list").onclick=e=>{
   if(a==="cand")openSheet(b,"#cl");
   if(a==="res")openSheet(b,"#hc");
   if(a==="elec")openElec(b);
+  if(a==="pf")openPf(b);
   if(a==="undo"&&b.log&&b.log.length){b.log.pop();save();render()}
   if(a==="arch"&&confirm("نقل «"+b.name+"» إلى سجل الدفعات المنتهية؟")){b.arch=1;save();plan(b);render()}
 };
@@ -537,8 +561,10 @@ function showHistory(){
   const lines=[];
   if(done.length)lines.push("متوسط نسبة الفقس في "+done.length+" دفعات: "+pc(sh,sf)+"%");
   if(withCost.length)lines.push("إجمالي التكاليف: "+money(tc)+(chicks?" · متوسط تكلفة الفرخ "+money(tc/chicks):""));
+  const sold=h.filter(b=>saleOf(b).has),np=sold.reduce((n,b)=>n+saleOf(b).net,0);
+  if(sold.length)lines.push((np>=0?"صافي الربح من ":"صافي الخسارة من ")+sold.length+" دفعات مباعة: "+money(Math.abs(np)));
   $("#hys").innerHTML=h.length?lines.join("<br>"):"لا توجد دفعات في السجل بعد. تنتقل إليه الدفعة تلقائياً بعد انتهاء رعاية الصوص، أو يدوياً بزر «نقل إلى السجل».";
-  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
+  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)}${k.feed>0?" + علف "+money(k.feed):""})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}${saleOf(b).has?`<div class="muted">بيع ${saleOf(b).n} بإيراد ${money(saleOf(b).rev)} · ${saleOf(b).net>=0?"ربح ":"خسارة "}${money(Math.abs(saleOf(b).net))}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="pf">الحسابات</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
   $("#hy").hidden=false;
 }
 $("#hsb").onclick=showHistory;
@@ -547,6 +573,7 @@ $("#hyl").onclick=e=>{
   const a=e.target.dataset.h;if(!a)return;
   const id=+e.target.closest(".hrow").dataset.id,b=S.b.find(x=>x.id==id);if(!b)return;
   if(a==="el")openElec(b);
+  if(a==="pf")openPf(b);
   if(a==="ed"){$("#hy").hidden=true;$("#stg").hidden=true;openSheet(b)}
   if(a==="re"){delete b.arch;b.keep=1;save();plan(b);render();showHistory()}
   if(a==="del"&&confirm("حذف «"+b.name+"» نهائياً؟ لا يمكن التراجع.")){S.b=S.b.filter(x=>x.id!=id);save();render();showHistory()}
@@ -597,8 +624,43 @@ $("#elsv").onclick=()=>{
   document.querySelectorAll("#ell input").forEach(i=>{if(i.value==="")return;const v=num(i.value);if(!(v>=0))bad=true;else el[i.dataset.w]=v});
   if(bad)return alert("اكتب المبالغ بأرقام صحيحة");
   const c=b.cost||{egg:0};if(Object.keys(el).length)c.el=el;else delete c.el;
-  if(c.egg||c.el)b.cost=c;else delete b.cost;
+  if(c.egg||c.el||(c.feed&&c.feed.length))b.cost=c;else delete b.cost;
   save();plan(b);render();$("#el").hidden=true;if(!$("#hy").hidden)showHistory();
+};
+
+/* ---------- حسابات الدفعة: علف وبيع وربح ---------- */
+let pfId=null,pfd=[];
+function openPf(b){
+  pfId=b.id;pfd=((b.cost&&Array.isArray(b.cost.feed))?b.cost.feed:[]).map(x=>({a:+x.a||0,t:+x.t||Date.now()}));
+  $("#pfh").textContent="حسابات: "+b.name;
+  $("#pfn").value=b.sale&&b.sale.n?b.sale.n:"";$("#pfp").value=b.sale&&b.sale.p?b.sale.p:"";$("#pfa").value="";
+  pfDraw();$("#pf").hidden=false;
+}
+function pfDraw(){
+  const b=S.b.find(x=>x.id==pfId);if(!b)return;
+  $("#pfl").innerHTML=pfd.length?pfd.map((x,i)=>`<div class="fe"><span>${fd(x.t)}</span><b>${money(x.a)}</b><button data-i="${i}" aria-label="حذف هذا المبلغ">✕</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل علفاً بعد.</div>';
+  const k=costOf({cost:Object.assign({},b.cost,{feed:pfd})}),n=num($("#pfn").value)||0,p=num($("#pfp").value)||0,rev=n*p,net=rev-k.tot;
+  const r=(l,v,c)=>`<div><span>${l}</span><b${c?` class="${c}"`:""}>${v}</b></div>`;
+  let h=r("تكلفة البيض",money(k.egg))+r("الكهرباء",money(k.el))+r("العلف",money(k.feed))+r("إجمالي التكلفة",money(k.tot),"tot");
+  if(b.res)h+=r("تكلفة الفرخ الواحد",money(k.tot/b.res));
+  if(rev>0)h+=r("إيراد البيع (⁦"+n+" × "+money(p)+"⁩)",money(rev))+r(net>=0?"صافي الربح":"صافي الخسارة",money(Math.abs(net)),net>=0?"gain":"loss")+r("ربح الصوص المباع",money(net/n));
+  $("#pfs").innerHTML=h;
+}
+$("#pfl").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;pfd.splice(+i,1);pfDraw()};
+$("#pfadd").onclick=()=>{const v=num($("#pfa").value);if(!(v>0))return alert("اكتب مبلغ العلف بأرقام صحيحة");pfd.push({a:v,t:Date.now()});$("#pfa").value="";pfDraw()};
+$("#pfn").oninput=pfDraw;$("#pfp").oninput=pfDraw;
+$("#pfcl").onclick=()=>{$("#pf").hidden=true};
+$("#pfsv").onclick=()=>{
+  const b=S.b.find(x=>x.id==pfId);if(!b)return $("#pf").hidden=true;
+  const nv=$("#pfn").value.trim(),pv=$("#pfp").value.trim(),n=nv===""?0:num(nv),p=pv===""?0:num(pv);
+  if(!(n>=0&&Number.isInteger(n)))return alert("اكتب عدد الصيصان المباعة بعدد صحيح");
+  if(!(p>=0))return alert("اكتب سعر الصوص بأرقام صحيحة");
+  if(b.res!=null&&n>b.res)return alert("عدد المباع أكبر من عدد الفاقس ("+b.res+")");
+  if(n>b.eggs)return alert("عدد المباع أكبر من عدد البيض");
+  const c=b.cost||{egg:0};if(pfd.length)c.feed=pfd;else delete c.feed;
+  if(c.egg||c.el||(c.feed&&c.feed.length))b.cost=c;else delete b.cost;
+  if(n>0||p>0)b.sale={n,p};else delete b.sale;
+  save();render();$("#pf").hidden=true;if(!$("#hy").hidden)showHistory();
 };
 
 /* ---------- النسخة الاحتياطية ---------- */
@@ -613,7 +675,7 @@ $("#bcopy").onclick=async()=>{
 $("#bimp").onclick=async()=>{
   let d;try{d=JSON.parse($("#bt2").value)}catch(e){return bmsg("النص غير صالح. تأكد من لصق النسخة كاملة.")}
   const ok=x=>x&&[x.id,x.eggs,x.start,x.days,x.lock,x.iv].every(v=>typeof v==="number"&&isFinite(v))&&typeof x.name==="string"&&x.iv>0&&x.iv<=24&&x.days<=120&&x.eggs>=1
-    &&(x.cand==null||(typeof x.cand.c==="number"&&typeof x.cand.f==="number"))&&(x.res==null||typeof x.res==="number")&&(x.log==null||Array.isArray(x.log))&&(x.cost==null||typeof x.cost==="object");
+    &&(x.cand==null||(typeof x.cand.c==="number"&&typeof x.cand.f==="number"))&&(x.res==null||typeof x.res==="number")&&(x.log==null||Array.isArray(x.log))&&(x.cost==null||typeof x.cost==="object")&&(x.sale==null||typeof x.sale==="object");
   if(!d||!Array.isArray(d.b)||!d.b.every(ok))return bmsg("النص غير صالح. تأكد من لصق النسخة كاملة.");
   if(!confirm("سيستبدل الاستيراد كل الدفعات الحالية بـ "+d.b.length+" دفعة. متابعة؟"))return;
   for(const b of S.b){b.gone=1;await plan(b)}
