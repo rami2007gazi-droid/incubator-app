@@ -311,10 +311,10 @@ async function notify(t,b,loop){
 }
 // يشغّل الصوت داخل التطبيق عند كل موعد (والإشعار في المتصفح)
 let lastCheck=Date.now();
-setInterval(()=>{
+if(!LN)setInterval(()=>{
   const now=Date.now();let hit=0;
   S.b.filter(b=>!b.arch).forEach(b=>ev(b).forEach(e=>{if(e.at>lastCheck&&e.at<=now){hit=1;if(!LN)notify(e.t,e.b)}}));
-  if(hit&&!LN)beep();lastCheck=now;
+  if(hit)beep();lastCheck=now;
 },1000);
 
 /* ---------- مراحل النمو والنصائح ---------- */
@@ -372,7 +372,7 @@ function resBox(b,c){
     const fert=b.cand?b.cand.f:b.eggs;
     return `<div class="cand"><div class="t">نتيجة الفقس</div><div class="split" role="img" aria-label="فقس ${b.res} من ${b.eggs}"><i class="f" style="width:${pc(b.res,b.eggs)}%"></i></div><div class="n"><span class="f">فقس ${b.res} (${pc(b.res,fert)}% من ${b.cand?"المخصب":"البيض"})</span><span class="c">لم يفقس ${Math.max(0,fert-b.res)}</span></div><div class="muted" style="margin-top:4px">النسبة من كل البيض: ${pc(b.res,b.eggs)}%</div><div class="acts" style="display:flex;gap:14px"><button data-a="res">تعديل النتيجة</button><button data-a="arch">نقل إلى السجل</button></div></div>`;
   }
-  return `<div class="cand"><div class="t">انتهت مدة الحضانة. سجّل عدد الفاقس لتعرف نسبة الفقس.</div><button data-a="res">تسجيل نتيجة الفقس</button></div>`;
+  return `<div class="cand"><div class="t">انتهت مدة الحضانة. سجّل عدد الفاقس لتعرف نسبة الفقس.</div><div class="acts" style="display:flex;gap:14px"><button data-a="res">تسجيل نتيجة الفقس</button><button data-a="arch">نقل إلى السجل</button></div></div>`;
 }
 function render(){
   const L=$("#list");
@@ -478,7 +478,7 @@ $("#sv").onclick=()=>{
   const tpd=num($("#tpd").value);
   if(!(tpd>=1&&tpd<=24))return alert("مرات التقليب يومياً من 1 إلى 24");
   const days=i==8?Math.round(num($("#cd").value)):sp[1];
-  if(!(days>=1))return alert("اكتب مدة الحضانة بالأيام");
+  if(!(days>=1&&days<=120))return alert("مدة الحضانة بالأيام من 1 إلى 120");
   let cd=null;const cv=$("#cl").value.trim();
   if(cv!==""){const c=Math.round(num(cv));if(!(c>=0&&c<=eggs))return alert("عدد البيض الفارغ يجب أن يكون بين 0 و"+eggs);cd={c,f:eggs-c}}
   let hv=null;const hs=$("#hc").value.trim();
@@ -537,7 +537,7 @@ function showHistory(){
   const lines=[];
   if(done.length)lines.push("متوسط نسبة الفقس في "+done.length+" دفعات: "+pc(sh,sf)+"%");
   if(withCost.length)lines.push("إجمالي التكاليف: "+money(tc)+(chicks?" · متوسط تكلفة الفرخ "+money(tc/chicks):""));
-  $("#hys").innerHTML=h.length?lines.join("<br>"):"لا توجد دفعات في السجل بعد. تنتقل إليه الدفعة تلقائياً بعد تسجيل نتيجة الفقس.";
+  $("#hys").innerHTML=h.length?lines.join("<br>"):"لا توجد دفعات في السجل بعد. تنتقل إليه الدفعة تلقائياً بعد انتهاء رعاية الصوص، أو يدوياً بزر «نقل إلى السجل».";
   $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
   $("#hy").hidden=false;
 }
@@ -612,7 +612,8 @@ $("#bcopy").onclick=async()=>{
 };
 $("#bimp").onclick=async()=>{
   let d;try{d=JSON.parse($("#bt2").value)}catch(e){return bmsg("النص غير صالح. تأكد من لصق النسخة كاملة.")}
-  const ok=x=>x&&[x.id,x.eggs,x.start,x.days,x.lock,x.iv].every(v=>typeof v==="number"&&isFinite(v))&&typeof x.name==="string"&&x.iv>0;
+  const ok=x=>x&&[x.id,x.eggs,x.start,x.days,x.lock,x.iv].every(v=>typeof v==="number"&&isFinite(v))&&typeof x.name==="string"&&x.iv>0&&x.iv<=24&&x.days<=120&&x.eggs>=1
+    &&(x.cand==null||(typeof x.cand.c==="number"&&typeof x.cand.f==="number"))&&(x.res==null||typeof x.res==="number")&&(x.log==null||Array.isArray(x.log))&&(x.cost==null||typeof x.cost==="object");
   if(!d||!Array.isArray(d.b)||!d.b.every(ok))return bmsg("النص غير صالح. تأكد من لصق النسخة كاملة.");
   if(!confirm("سيستبدل الاستيراد كل الدفعات الحالية بـ "+d.b.length+" دفعة. متابعة؟"))return;
   for(const b of S.b){b.gone=1;await plan(b)}
