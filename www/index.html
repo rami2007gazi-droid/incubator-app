@@ -283,6 +283,21 @@ p:{n:28,s:[[0,"الأسبوع الأول","الزغاليل تحتاج تغذي�
 };
 const ckOf=b=>CK[b.sp===1||b.sp===2||b.sp===3?"w":b.sp===5?"q":b.sp===6?"p":"c"];
 const ckStage=(k,d)=>{let g=k.s[0];k.s.forEach(x=>{if(d>=x[0])g=x});return g};
+// صوص بعد انتهاء الفقس (رسم بسيط أصلي)
+const CHICK=`<svg class="egg chick" viewBox="0 0 100 130" aria-hidden="true">
+<ellipse cx="50" cy="124" rx="34" ry="5" fill="var(--ink)" opacity=".12"/>
+<path d="M50 24C46 14 40 11 35 12M50 24C52 13 58 9 64 11" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
+<ellipse cx="50" cy="84" rx="31" ry="30" fill="var(--yolk2)" stroke="var(--ink)" stroke-width="2.5"/>
+<circle cx="50" cy="50" r="25" fill="var(--yolk2)" stroke="var(--ink)" stroke-width="2.5"/>
+<ellipse cx="50" cy="84" rx="29.7" ry="28.7" fill="var(--yolk2)"/>
+<ellipse cx="22" cy="86" rx="8" ry="15" fill="var(--yolk)" stroke="var(--ink)" stroke-width="2.2" transform="rotate(12 22 86)"/>
+<ellipse cx="78" cy="86" rx="8" ry="15" fill="var(--yolk)" stroke="var(--ink)" stroke-width="2.2" transform="rotate(-12 78 86)"/>
+<circle cx="40" cy="48" r="3.6" fill="#13302a"/><circle cx="60" cy="48" r="3.6" fill="#13302a"/>
+<circle cx="41.2" cy="46.8" r="1.1" fill="#fff"/><circle cx="61.2" cy="46.8" r="1.1" fill="#fff"/>
+<circle cx="31" cy="58" r="4" fill="#ff8f6b" opacity=".55"/><circle cx="69" cy="58" r="4" fill="#ff8f6b" opacity=".55"/>
+<path d="M43 55L57 55L50 65Z" fill="#f08a24" stroke="#13302a" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M10 98L21 90L31 100L41 90L50 100L60 90L70 100L80 90L90 98C94 116 74 126 50 126C26 126 6 116 10 98Z" fill="var(--shell)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>`;
 const EG="M50 4C74 4 92 52 92 82c0 26-19 44-42 44S8 108 8 82C8 52 26 4 50 4Z";
 const LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
 const BK=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Backup;
@@ -466,7 +481,7 @@ function render(){
   if(!act.length){L.innerHTML=`<div class="empty"><svg viewBox="0 0 100 130" aria-hidden="true"><path d="${EG}" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="6 6"/></svg><b>لا توجد دفعات بعد</b>اضغط «دفعة جديدة» لتبدأ متابعة أول بيضة.<button class="edit" data-a="rest" style="margin-top:16px">استعادة من نسخة احتياطية</button></div>`;return}
   L.innerHTML=act.map(b=>{const c=calc(b);return `<article class="batch" data-id="${b.id}" data-cd="${(c.age>=5*DAY?1:0)+(c.now>=c.hatch?2:0)}">
   <div class="top">
-    <svg class="egg" viewBox="0 0 100 130" aria-hidden="true"><defs><clipPath id="e${b.id}"><path d="${EG}"/></clipPath></defs><path class="eshell" d="${EG}"/><g clip-path="url(#e${b.id})"><rect class="efill" data-k="fill" x="0" y="4" width="100" height="122" style="transform:translateY(124px)"/><ellipse class="emb" data-k="emb" cx="50" cy="90" rx="22" ry="28" style="transform:scale(.1)"/></g><path class="eline" d="${EG}"/></svg>
+    ${c.now>=c.hatch?CHICK:`<svg class="egg" viewBox="0 0 100 130" aria-hidden="true"><defs><clipPath id="e${b.id}"><path d="${EG}"/></clipPath></defs><path class="eshell" d="${EG}"/><g clip-path="url(#e${b.id})"><rect class="efill" data-k="fill" x="0" y="4" width="100" height="122" style="transform:translateY(124px)"/><ellipse class="emb" data-k="emb" cx="50" cy="90" rx="22" ry="28" style="transform:scale(.1)"/></g><path class="eline" d="${EG}"/></svg>`}
     <div class="info"><h2>${esc(b.name)}</h2><div class="muted">${b.eggs} بيضة${spName(b)?" · "+esc(spName(b)):""}</div>
     <div class="day"><b data-k="dayn"></b> <span class="of">${c.now>=c.hatch?"من "+ckOf(b).n+" يوماً رعاية":"من "+b.days+" يوماً"}</span></div><span class="stage ${c.cls}" data-k="st"></span></div>
   </div>
@@ -499,8 +514,8 @@ function tick(){
     if(el.dataset.cd!=(c.age>=5*DAY?1:0)+(c.now>=c.hatch?2:0)){render();return}
     const ck=c.now>=c.hatch;
     q("age").textContent=ck?dur(c.now-c.hatch):dur(c.age);
-    q("fill").style.transform="translateY("+(122*(1-c.pct/100))+"px)";
-    q("emb").style.transform="scale("+(0.12+0.88*c.pct/100)+")";
+    if(!ck){q("fill").style.transform="translateY("+(122*(1-c.pct/100))+"px)";
+    q("emb").style.transform="scale("+(0.12+0.88*c.pct/100)+")";}
     const th=tipHtml(b,c);if(el.dataset.th!==th){q("tip").innerHTML=th;el.dataset.th=th}
     q("dayn").textContent=ck?"الصوص يوم "+(Math.floor((c.now-c.hatch)/DAY)+1):"اليوم "+Math.min(b.days,Math.floor(c.age/DAY)+1);
     q("left").textContent=ck?dur(Math.max(0,c.hatch+ckOf(b).n*DAY-c.now)):dur(c.hatch-c.now);
