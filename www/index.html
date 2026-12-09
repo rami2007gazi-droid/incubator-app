@@ -89,6 +89,15 @@ dl.facts.main dd{font-size:15px}
 .fe{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1.5px solid var(--line);font-size:13px}
 .fe span{flex:1;color:var(--mute)}.fe button{background:var(--bg);color:var(--ember);border-radius:10px;width:34px;height:34px;font-weight:800}
 .addrow{display:flex;gap:10px;margin-top:8px;align-items:stretch}.addrow input{margin-top:0;flex:1;min-width:0}.addrow button{padding:0 20px;border-radius:14px;background:var(--yolk);color:var(--on-yolk);font-weight:800}
+.lock{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}
+.lock.on{display:flex}
+.lock form{width:100%;max-width:340px;text-align:center}
+.lock h1{font-size:30px;margin-bottom:6px;color:var(--ink)}
+.lock p{color:var(--mute);font-size:14px}
+.lock input{display:block;width:100%;margin-top:18px;padding:15px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;text-align:center}
+.lock button{width:100%;margin-top:12px;padding:15px;border-radius:14px;background:var(--yolk);color:var(--on-yolk);font-weight:800;font-size:16px}
+.lock .err{min-height:22px;margin-top:10px;color:var(--ember);font-weight:700;font-size:14px}
+.lock small{display:block;margin-top:22px;color:var(--mute);font-size:12px;line-height:1.7}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .btns .edit{margin-top:0}
 .hrow{padding:12px 0;border-top:1.5px solid var(--line)}
@@ -171,6 +180,7 @@ dl.facts.main dd{font-size:15px}
     <div class="menu">
       <button class="ghost" id="hsb">سجل الدفعات المنتهية</button>
       <button class="ghost" id="rgb">نغمة التنبيه</button>
+      <button class="ghost" id="pwb">قفل التطبيق</button>
       <button class="ghost" id="bkb">نسخة احتياطية</button>
       <button class="ghost" id="tn">اختبار التنبيه</button>
     </div>
@@ -224,6 +234,30 @@ dl.facts.main dd{font-size:15px}
   </div>
 </div>
 
+<div id="pw" class="ov" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="pwh">
+    <h2 id="pwh">قفل التطبيق</h2>
+    <div class="hint">تُطلب كلمة المرور عند فتح التطبيق وبعد الخروج منه 30 ثانية. لا تنسها: لا توجد طريقة لاستعادتها إلا بإعادة تثبيت التطبيق.</div>
+    <label id="pwcw">كلمة المرور الحالية<input id="pwc" type="password" autocomplete="off"></label>
+    <label>كلمة المرور الجديدة (4 أحرف أو أرقام على الأقل)<input id="pwn" type="password" autocomplete="off"></label>
+    <label>أعد كتابتها<input id="pwr" type="password" autocomplete="off"></label>
+    <div class="hint" id="pwm" role="status" style="color:var(--ember);font-weight:700"></div>
+    <div class="row"><button id="pwsv">حفظ</button><button id="pwcl">إلغاء</button></div>
+    <button id="pwoff" class="ghost" style="width:100%;margin-top:12px;border-radius:14px;padding:12px;color:var(--ember)">إيقاف القفل</button>
+  </div>
+</div>
+
+<div id="lk" class="lock" role="dialog" aria-modal="true" aria-labelledby="lkh">
+  <form id="lkf" autocomplete="off">
+    <h1 id="lkh">المفقسة</h1>
+    <p>اكتب كلمة المرور لفتح التطبيق</p>
+    <input id="lkp" type="password" aria-label="كلمة المرور" autocomplete="off">
+    <div class="err" id="lke" role="alert"></div>
+    <button type="submit">فتح</button>
+    <small>نسيت كلمة المرور؟ احذف التطبيق وثبّته من جديد، ثم استعد دفعاتك من ملف النسخة الاحتياطية في مجلد التنزيلات.</small>
+  </form>
+</div>
+
 <div id="bk" class="ov" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="bh">
     <h2 id="bh">نسخة احتياطية</h2>
@@ -266,6 +300,31 @@ const pc=(n,t)=>t?Math.round(n/t*100):0;
 const num=s=>+String(s).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const spName=b=>b.sp!=null&&SP[b.sp]?SP[b.sp][0]:"";
+
+/* ---------- قفل التطبيق ---------- */
+let PW=null;try{PW=JSON.parse(localStorage.getItem("incPw")||"null")}catch(e){}
+if(!(PW&&PW.s&&PW.h))PW=null;
+async function hashPw(pw,salt){
+  try{
+    const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
+    const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:150000,hash:"SHA-256"},k,256);
+    return Array.from(new Uint8Array(bits)).map(x=>x.toString(16).padStart(2,"0")).join("");
+  }catch(e){let h=5381;const t=salt+pw;for(let i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return "f"+h}
+}
+const newSalt=()=>{try{return Array.from(crypto.getRandomValues(new Uint8Array(12))).map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return String(Math.random()).slice(2)+Date.now()}};
+let lkFails=0,lkUntil=0,hidAt=0;
+function lockOn(){if(!PW)return;$("#lk").classList.add("on");$("#lkp").value="";$("#lke").textContent="";setTimeout(()=>{try{$("#lkp").focus()}catch(e){}},150)}
+$("#lkf").onsubmit=async e=>{
+  e.preventDefault();if(!PW)return $("#lk").classList.remove("on");
+  const now=Date.now();if(now<lkUntil)return $("#lke").textContent="انتظر "+Math.ceil((lkUntil-now)/1000)+" ثانية ثم أعد المحاولة";
+  const h=await hashPw($("#lkp").value,PW.s);
+  if(h===PW.h){lkFails=0;$("#lk").classList.remove("on");$("#lkp").value="";$("#lke").textContent="";return}
+  lkFails++;$("#lkp").value="";
+  if(lkFails>=5){lkFails=0;lkUntil=Date.now()+30e3;$("#lke").textContent="محاولات كثيرة. انتظر 30 ثانية"}
+  else $("#lke").textContent="كلمة المرور غير صحيحة";
+};
+document.addEventListener("visibilitychange",()=>{if(document.hidden)hidAt=Date.now();else if(PW&&hidAt&&Date.now()-hidAt>=30e3)lockOn()});
+lockOn();
 
 let AC;
 const unlock=()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}};
@@ -665,6 +724,28 @@ $("#pfsv").onclick=()=>{
   if(c.egg||c.el||(c.feed&&c.feed.length))b.cost=c;else delete b.cost;
   if(n>0||p>0)b.sale={n,p};else delete b.sale;
   save();render();$("#pf").hidden=true;if(!$("#hy").hidden)showHistory();
+};
+
+/* ---------- إعداد كلمة المرور ---------- */
+const pwm=t=>$("#pwm").textContent=t;
+$("#pwb").onclick=()=>{["#pwc","#pwn","#pwr"].forEach(i=>$(i).value="");pwm("");
+  $("#pwcw").style.display=PW?"block":"none";$("#pwoff").style.display=PW?"block":"none";
+  $("#pwh").textContent=PW?"تغيير كلمة المرور":"تعيين كلمة مرور";$("#pw").hidden=false};
+$("#pwcl").onclick=()=>{$("#pw").hidden=true};
+$("#pwsv").onclick=async()=>{
+  if(PW&&await hashPw($("#pwc").value,PW.s)!==PW.h)return pwm("كلمة المرور الحالية غير صحيحة");
+  const n=$("#pwn").value;
+  if(n.length<4)return pwm("اكتب 4 أحرف أو أرقام على الأقل");
+  if(n!==$("#pwr").value)return pwm("التأكيد لا يطابق كلمة المرور");
+  const s=newSalt(),np={s,h:await hashPw(n,s)};
+  try{localStorage.setItem("incPw",JSON.stringify(np))}catch(e){return pwm("تعذّر حفظ كلمة المرور")}
+  PW=np;$("#pw").hidden=true;$("#stg").hidden=true;toast("تم تفعيل القفل ✓");
+};
+$("#pwoff").onclick=async()=>{
+  if(!PW)return;
+  if(await hashPw($("#pwc").value,PW.s)!==PW.h)return pwm("اكتب كلمة المرور الحالية لإيقاف القفل");
+  try{localStorage.removeItem("incPw")}catch(e){}
+  PW=null;$("#pw").hidden=true;toast("أُوقف القفل");
 };
 
 /* ---------- النسخة الاحتياطية ---------- */
