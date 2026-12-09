@@ -88,6 +88,8 @@ dl.facts.main dd{font-size:15px}
 .panel h3{font-size:15px;margin-top:20px;color:var(--ink)}
 .fe{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1.5px solid var(--line);font-size:13px}
 .fe span{flex:1;color:var(--mute)}.fe button{background:var(--bg);color:var(--ember);border-radius:10px;width:34px;height:34px;font-weight:800}
+.fe button.undo{width:auto;padding:0 12px;font-size:13px;font-weight:700}
+.addrow select{width:100%;margin-top:0}
 .addrow{display:flex;gap:10px;margin-top:8px;align-items:stretch}.addrow input{margin-top:0;flex:1;min-width:0}.addrow button{padding:0 20px;border-radius:14px;background:var(--yolk);color:var(--on-yolk);font-weight:800}
 .lock{position:fixed;inset:0;z-index:60;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}
 .lock.on{display:flex}
@@ -223,13 +225,15 @@ dl.facts.main dd{font-size:15px}
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="pfh">
     <h2 id="pfh">حسابات الدفعة</h2>
     <div id="pfs" class="pfs" role="status"></div>
-    <h3>العلف</h3>
-    <div class="hint">سجّل كل مرة اشتريت فيها علفاً. تُجمع المبالغ تلقائياً.</div>
+    <h3>مصاريف أخرى</h3>
+    <div class="hint">سجّل كل مبلغ دفعته غير البيض والكهرباء: علف أو تدفئة أو أدوية أو غيرها. تُجمع المبالغ تلقائياً.</div>
     <div id="pfl"></div>
-    <div class="addrow"><input id="pfa" type="number" inputmode="decimal" min="0" step="any" placeholder="مبلغ العلف" aria-label="مبلغ العلف"><button id="pfadd">إضافة</button></div>
+    <div class="addrow"><select id="pfk" aria-label="نوع المصروف"><option value="feed">العلف</option><option value="heat">التدفئة</option><option value="med">الأدوية والتحصينات</option><option value="oth">مصاريف أخرى</option></select></div>
+    <div class="addrow"><input id="pfa" type="number" inputmode="decimal" min="0" step="any" placeholder="المبلغ" aria-label="المبلغ"><button id="pfadd">إضافة</button></div>
     <h3>بيع الصيصان</h3>
-    <label>عدد الصيصان المباعة<input id="pfn" type="number" inputmode="numeric" min="0" step="1"></label>
-    <label>سعر الصوص الواحد<input id="pfp" type="number" inputmode="decimal" min="0" step="any"></label>
+    <div class="hint">كل بيعة تُسجَّل على حدة، ويمكنك التراجع عن أي بيعة.</div>
+    <div id="pfsl"></div>
+    <div class="addrow"><input id="pfn" type="number" inputmode="numeric" min="1" step="1" placeholder="العدد" aria-label="عدد الصيصان المباعة"><input id="pfp" type="number" inputmode="decimal" min="0" step="any" placeholder="سعر الصوص" aria-label="سعر الصوص الواحد"><button id="pfsadd">إضافة بيعة</button></div>
     <div class="row"><button id="pfsv">حفظ</button><button id="pfcl">إلغاء</button></div>
   </div>
 </div>
@@ -352,9 +356,13 @@ SP.forEach((s,i)=>$("#sp").add(new Option(s[0]+(i<8?" ("+s[1]+" يوم)":""),i))
 let ttm;function toast(m){const e=$("#toast");e.textContent=m;e.classList.add("on");clearTimeout(ttm);ttm=setTimeout(()=>e.classList.remove("on"),3500)}
 const money=n=>"\u2066"+(+(+n).toFixed(2))+"\u2069"+(S.cur?" "+esc(S.cur):"");
 function weeksOf(b){const n=Date.now();if(n<b.start)return 0;return Math.min(Math.ceil(b.days/7),Math.max(1,Math.ceil((n-b.start)/(7*DAY))))}
-function costOf(b){const c=b.cost||{},egg=+c.egg||0,fl=Array.isArray(c.feed)?c.feed:[],feed=fl.reduce((n,x)=>n+(+x.a||0),0),el=c.el||{},ks=Object.keys(el).filter(k=>+el[k]>=0&&el[k]!==""&&el[k]!=null),sum=ks.reduce((n,k)=>n+(+el[k]),0);return{egg,el:sum,feed,n:ks.length,tot:egg+sum+feed,has:egg>0||ks.length>0||feed>0}}
-function saleOf(b){const s=b.sale||{},n=+s.n||0,p=+s.p||0,rev=n*p;return{n,p,rev,has:rev>0,net:rev-costOf(b).tot}}
-function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${k.feed>0?`<div><dt>العلف</dt><dd>${money(k.feed)}</dd></div>`:""}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${sl.net>=0?"صافي الربح":"صافي الخسارة"}</dt><dd>${money(Math.abs(sl.net))}</dd></div>`:""}`}
+const CATS=[["feed","العلف"],["heat","التدفئة"],["med","الأدوية"],["oth","مصاريف أخرى"]];
+const exList=(c,k)=>Array.isArray(c&&c[k])?c[k]:[];
+const hasEx=c=>!!c&&CATS.some(([k])=>exList(c,k).length>0);
+function costOf(b){const c=b.cost||{},egg=+c.egg||0,el=c.el||{},ks=Object.keys(el).filter(k=>+el[k]>=0&&el[k]!==""&&el[k]!=null),sum=ks.reduce((n,k)=>n+(+el[k]),0),r={egg,el:sum,n:ks.length};let ex=0;CATS.forEach(([k])=>{r[k]=exList(c,k).reduce((n,x)=>n+(+x.a||0),0);ex+=r[k]});r.ex=ex;r.tot=egg+sum+ex;r.has=egg>0||ks.length>0||ex>0;return r}
+const salesOf=b=>Array.isArray(b.sales)?b.sales:(b.sale&&(+b.sale.n>0||+b.sale.p>0)?[{n:+b.sale.n||0,p:+b.sale.p||0}]:[]);
+function saleOf(b){const l=salesOf(b),n=l.reduce((a,x)=>a+(+x.n||0),0),rev=l.reduce((a,x)=>a+(+x.n||0)*(+x.p||0),0);return{n,rev,has:rev>0,net:rev-costOf(b).tot}}
+function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${CATS.map(([id,l])=>k[id]>0?`<div><dt>${l}</dt><dd>${money(k[id])}</dd></div>`:"").join("")}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${sl.net>=0?"صافي الربح":"صافي الخسارة"}</dt><dd>${money(Math.abs(sl.net))}</dd></div>`:""}`}
 function elBtn(b){const w=weeksOf(b);if(w<1||Date.now()>=b.start+b.days*DAY)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
 function autoArch(){
   const now=Date.now();let ch=false;
@@ -586,7 +594,7 @@ $("#sv").onclick=()=>{
   const cev=$("#cegg").value.trim(),ceg=cev===""?0:num(cev);
   if(!(ceg>=0))return alert("اكتب مبلغ التكلفة بأرقام صحيحة");
   const oldC=editId?((S.b.find(x=>x.id==editId)||{}).cost||{}):{};
-  const cost=(ceg||Object.keys(oldC.el||{}).length||(oldC.feed||[]).length)?Object.assign({},oldC,{egg:ceg}):null;
+  const cost=(ceg||Object.keys(oldC.el||{}).length||hasEx(oldC))?Object.assign({},oldC,{egg:ceg}):null;
   const name=$("#nm").value.trim()||sp[0],iv=24/tpd;
   if(!editId){
     const b={id:S.n++,name,sp:i,eggs,start,days,lock:sp[2],iv,log:[]};
@@ -642,7 +650,7 @@ function showHistory(){
   const sold=h.filter(b=>saleOf(b).has),np=sold.reduce((n,b)=>n+saleOf(b).net,0);
   if(sold.length)lines.push((np>=0?"صافي الربح من ":"صافي الخسارة من ")+sold.length+" دفعات مباعة: "+money(Math.abs(np)));
   $("#hys").innerHTML=h.length?lines.join("<br>"):"لا توجد دفعات في السجل بعد. تنتقل إليه الدفعة تلقائياً بعد انتهاء رعاية الصوص، أو يدوياً بزر «نقل إلى السجل».";
-  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)}${k.feed>0?" + علف "+money(k.feed):""})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}${saleOf(b).has?`<div class="muted">بيع ${saleOf(b).n} بإيراد ${money(saleOf(b).rev)} · ${saleOf(b).net>=0?"ربح ":"خسارة "}${money(Math.abs(saleOf(b).net))}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="pf">الحسابات</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
+  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)}${CATS.map(([id,l])=>k[id]>0?" + "+l+" "+money(k[id]):"").join("")})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}${saleOf(b).has?`<div class="muted">بيع ${saleOf(b).n} بإيراد ${money(saleOf(b).rev)} · ${saleOf(b).net>=0?"ربح ":"خسارة "}${money(Math.abs(saleOf(b).net))}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="pf">الحسابات</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
   $("#hy").hidden=false;
 }
 $("#hsb").onclick=showHistory;
@@ -702,42 +710,60 @@ $("#elsv").onclick=()=>{
   document.querySelectorAll("#ell input").forEach(i=>{if(i.value==="")return;const v=num(i.value);if(!(v>=0))bad=true;else el[i.dataset.w]=v});
   if(bad)return alert("اكتب المبالغ بأرقام صحيحة");
   const c=b.cost||{egg:0};if(Object.keys(el).length)c.el=el;else delete c.el;
-  if(c.egg||c.el||(c.feed&&c.feed.length))b.cost=c;else delete b.cost;
+  if(c.egg||c.el||hasEx(c))b.cost=c;else delete b.cost;
   save();plan(b);render();$("#el").hidden=true;if(!$("#hy").hidden)showHistory();
 };
 
-/* ---------- حسابات الدفعة: علف وبيع وربح ---------- */
-let pfId=null,pfd=[];
+/* ---------- حسابات الدفعة: مصاريف وبيع وربح ---------- */
+let pfId=null,pfd=[],pfsd=[];
+const catName=k=>(CATS.find(x=>x[0]===k)||["","مصروف"])[1];
 function openPf(b){
-  pfId=b.id;pfd=((b.cost&&Array.isArray(b.cost.feed))?b.cost.feed:[]).map(x=>({a:+x.a||0,t:+x.t||Date.now()}));
+  pfId=b.id;pfd=[];
+  CATS.forEach(([k])=>exList(b.cost,k).forEach(x=>pfd.push({k,a:+x.a||0,t:+x.t||Date.now()})));
+  pfd.sort((x,y)=>x.t-y.t);
+  pfsd=salesOf(b).map(x=>({n:+x.n||0,p:+x.p||0,t:+x.t||Date.now()}));
   $("#pfh").textContent="حسابات: "+b.name;
-  $("#pfn").value=b.sale&&b.sale.n?b.sale.n:"";$("#pfp").value=b.sale&&b.sale.p?b.sale.p:"";$("#pfa").value="";
+  $("#pfa").value="";$("#pfn").value="";$("#pfp").value="";
   pfDraw();$("#pf").hidden=false;
 }
 function pfDraw(){
   const b=S.b.find(x=>x.id==pfId);if(!b)return;
-  $("#pfl").innerHTML=pfd.length?pfd.map((x,i)=>`<div class="fe"><span>${fd(x.t)}</span><b>${money(x.a)}</b><button data-i="${i}" aria-label="حذف هذا المبلغ">✕</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل علفاً بعد.</div>';
-  const k=costOf({cost:Object.assign({},b.cost,{feed:pfd})}),n=num($("#pfn").value)||0,p=num($("#pfp").value)||0,rev=n*p,net=rev-k.tot;
+  $("#pfl").innerHTML=pfd.length?pfd.map((x,i)=>`<div class="fe"><span>${catName(x.k)} · ${fd(x.t)}</span><b>${money(x.a)}</b><button data-i="${i}" aria-label="حذف هذا المبلغ">✕</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل مصاريف أخرى بعد.</div>';
+  $("#pfsl").innerHTML=pfsd.length?pfsd.map((x,i)=>`<div class="fe"><span>⁦${x.n} × ${money(x.p)}⁩ · ${fd(x.t)}</span><b>${money(x.n*x.p)}</b><button class="undo" data-i="${i}" aria-label="التراجع عن هذه البيعة">تراجع</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل أي بيعة بعد.</div>';
+  const tmp={cost:Object.assign({},b.cost)};CATS.forEach(([k])=>{tmp.cost[k]=pfd.filter(x=>x.k===k)});
+  const k=costOf(tmp),n=pfsd.reduce((a,x)=>a+x.n,0),rev=pfsd.reduce((a,x)=>a+x.n*x.p,0),net=rev-k.tot;
   const r=(l,v,c)=>`<div><span>${l}</span><b${c?` class="${c}"`:""}>${v}</b></div>`;
-  let h=r("تكلفة البيض",money(k.egg))+r("الكهرباء",money(k.el))+r("العلف",money(k.feed))+r("إجمالي التكلفة",money(k.tot),"tot");
+  let h=r("تكلفة البيض",money(k.egg))+r("الكهرباء",money(k.el))+CATS.map(([id,l])=>k[id]>0?r(l,money(k[id])):"").join("")+r("إجمالي التكلفة",money(k.tot),"tot");
   if(b.res)h+=r("تكلفة الفرخ الواحد",money(k.tot/b.res));
-  if(rev>0)h+=r("إيراد البيع (⁦"+n+" × "+money(p)+"⁩)",money(rev))+r(net>=0?"صافي الربح":"صافي الخسارة",money(Math.abs(net)),net>=0?"gain":"loss")+r("ربح الصوص المباع",money(net/n));
+  if(pfsd.length){
+    h+=r("مباع "+n+(b.res!=null?" من "+b.res:""),money(rev));
+    if(b.res!=null&&b.res-n>0)h+=r("غير مباع",String(b.res-n));
+    h+=r(net>=0?"صافي الربح":"صافي الخسارة",money(Math.abs(net)),net>=0?"gain":"loss");
+    if(n>0)h+=r("ربح الصوص المباع",money(net/n));
+  }
   $("#pfs").innerHTML=h;
 }
 $("#pfl").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;pfd.splice(+i,1);pfDraw()};
-$("#pfadd").onclick=()=>{const v=num($("#pfa").value);if(!(v>0))return alert("اكتب مبلغ العلف بأرقام صحيحة");pfd.push({a:v,t:Date.now()});$("#pfa").value="";pfDraw()};
-$("#pfn").oninput=pfDraw;$("#pfp").oninput=pfDraw;
+$("#pfsl").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;if(!confirm("التراجع عن هذه البيعة؟"))return;pfsd.splice(+i,1);pfDraw()};
+$("#pfadd").onclick=()=>{const v=num($("#pfa").value);if(!(v>0))return alert("اكتب المبلغ بأرقام صحيحة");pfd.push({k:$("#pfk").value,a:v,t:Date.now()});$("#pfa").value="";pfDraw()};
+$("#pfsadd").onclick=()=>{
+  const b=S.b.find(x=>x.id==pfId);if(!b)return;
+  const n=num($("#pfn").value),pv=$("#pfp").value.trim(),p=pv===""?NaN:num(pv);
+  if(!(n>=1&&Number.isInteger(n)))return alert("اكتب عدد الصيصان المباعة بعدد صحيح");
+  if(!(p>=0))return alert("اكتب سعر الصوص الواحد");
+  const sold=pfsd.reduce((a,x)=>a+x.n,0)+n,mx=b.res!=null?b.res:b.eggs;
+  if(sold>mx)return alert("مجموع المباع ("+sold+") أكبر من عدد "+(b.res!=null?"الفاقس":"البيض")+" ("+mx+")");
+  pfsd.push({n,p,t:Date.now()});$("#pfn").value="";$("#pfp").value="";pfDraw();
+};
 $("#pfcl").onclick=()=>{$("#pf").hidden=true};
 $("#pfsv").onclick=()=>{
   const b=S.b.find(x=>x.id==pfId);if(!b)return $("#pf").hidden=true;
-  const nv=$("#pfn").value.trim(),pv=$("#pfp").value.trim(),n=nv===""?0:num(nv),p=pv===""?0:num(pv);
-  if(!(n>=0&&Number.isInteger(n)))return alert("اكتب عدد الصيصان المباعة بعدد صحيح");
-  if(!(p>=0))return alert("اكتب سعر الصوص بأرقام صحيحة");
-  if(b.res!=null&&n>b.res)return alert("عدد المباع أكبر من عدد الفاقس ("+b.res+")");
-  if(n>b.eggs)return alert("عدد المباع أكبر من عدد البيض");
-  const c=b.cost||{egg:0};if(pfd.length)c.feed=pfd;else delete c.feed;
-  if(c.egg||c.el||(c.feed&&c.feed.length))b.cost=c;else delete b.cost;
-  if(n>0||p>0)b.sale={n,p};else delete b.sale;
+  if($("#pfa").value.trim()!=="")return alert("اضغط «إضافة» لتسجيل المصروف قبل الحفظ");
+  if($("#pfn").value.trim()!==""||$("#pfp").value.trim()!=="")return alert("اضغط «إضافة بيعة» لتسجيل البيعة قبل الحفظ");
+  const c=b.cost||{egg:0};
+  CATS.forEach(([k])=>{const l=pfd.filter(x=>x.k===k).map(x=>({a:x.a,t:x.t}));if(l.length)c[k]=l;else delete c[k]});
+  if(c.egg||c.el||hasEx(c))b.cost=c;else delete b.cost;
+  delete b.sale;if(pfsd.length)b.sales=pfsd;else delete b.sales;
   save();render();$("#pf").hidden=true;if(!$("#hy").hidden)showHistory();
 };
 
@@ -792,7 +818,7 @@ $("#bcopy").onclick=async()=>{
 async function doImport(txt){
   let d;try{d=JSON.parse(txt)}catch(e){return "النص غير صالح. تأكد من اختيار ملف النسخة كاملاً."}
   const ok=x=>x&&[x.id,x.eggs,x.start,x.days,x.lock,x.iv].every(v=>typeof v==="number"&&isFinite(v))&&typeof x.name==="string"&&x.iv>0&&x.iv<=24&&x.days<=120&&x.eggs>=1
-    &&(x.cand==null||(typeof x.cand.c==="number"&&typeof x.cand.f==="number"))&&(x.res==null||typeof x.res==="number")&&(x.log==null||Array.isArray(x.log))&&(x.cost==null||typeof x.cost==="object")&&(x.sale==null||typeof x.sale==="object");
+    &&(x.cand==null||(typeof x.cand.c==="number"&&typeof x.cand.f==="number"))&&(x.res==null||typeof x.res==="number")&&(x.log==null||Array.isArray(x.log))&&(x.cost==null||typeof x.cost==="object")&&(x.sale==null||typeof x.sale==="object")&&(x.sales==null||Array.isArray(x.sales));
   if(!d||!Array.isArray(d.b)||!d.b.every(ok))return "النص غير صالح. تأكد من اختيار ملف النسخة كاملاً.";
   if(!confirm("سيستبدل الاستيراد كل الدفعات الحالية بـ "+d.b.length+" دفعة. متابعة؟"))return "تم الإلغاء.";
   for(const b of S.b){b.gone=1;await plan(b)}
