@@ -266,12 +266,36 @@ dl.facts.main dd{font-size:15px}
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="bh">
     <h2 id="bh">نسخة احتياطية</h2>
     <div class="hint" id="abs" role="status"></div>
+    <div class="hint" id="encs" role="status"></div>
+    <button class="ghost" id="encb" style="width:100%;border-radius:14px;padding:12px;margin-bottom:12px">🔒 تشفير النسخ الاحتياطية</button>
     <div class="row"><button id="bfile">حفظ في ملف</button><button id="brest">استعادة من ملف</button></div>
     <p class="hint" style="margin-top:16px">أو انسخ النص أدناه واحفظه في ملاحظاتك. للاسترجاع الصق النص هنا ثم اضغط «استيراد».</p>
     <textarea id="bt2" rows="8" spellcheck="false"></textarea>
     <div class="hint" id="bmsg" role="status"></div>
     <div class="row"><button id="bcopy">نسخ النص</button><button id="bimp" style="background:var(--bg);color:var(--ink)">استيراد</button></div>
     <button id="bclose" class="ghost" style="width:100%;margin-top:12px;border-radius:14px;padding:12px">إغلاق</button>
+  </div>
+</div>
+
+<div id="ep" class="ov" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="eph">
+    <h2 id="eph">تشفير النسخ الاحتياطية</h2>
+    <div class="hint">تُشفَّر ملفات النسخ ونصها المنسوخ بكلمة مرور، فلا يقرأها أحد بدونها. يُفضّل استخدام كلمة قفل التطبيق نفسها لتتذكر كلمة واحدة. إن نسيتها فلا يمكن فتح النسخ المشفّرة أبداً.</div>
+    <label id="epcw">كلمة مرور النسخ الحالية<input id="epc" type="password" autocomplete="off"></label>
+    <label>كلمة مرور النسخ (4 أحرف أو أرقام على الأقل)<input id="epn" type="password" autocomplete="off"></label>
+    <label>أعد كتابتها<input id="epr" type="password" autocomplete="off"></label>
+    <div class="hint" id="epm" role="status" style="color:var(--ember);font-weight:700"></div>
+    <div class="row"><button id="epsv">حفظ</button><button id="epcl">إلغاء</button></div>
+    <button id="epoff" class="ghost" style="width:100%;margin-top:12px;border-radius:14px;padding:12px;color:var(--ember)">إيقاف التشفير</button>
+  </div>
+</div>
+
+<div id="ap" class="ov" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="aph">
+    <h2 id="aph">نسخة مشفّرة</h2>
+    <div class="hint" id="apt"></div>
+    <input id="apv" type="password" autocomplete="off" aria-label="كلمة مرور النسخ">
+    <div class="row" style="margin-top:14px"><button id="apok">فتح</button><button id="apcl">إلغاء</button></div>
   </div>
 </div>
 
@@ -791,32 +815,79 @@ $("#pwoff").onclick=async()=>{
 
 /* ---------- النسخة الاحتياطية ---------- */
 const bmsg=t=>$("#bmsg").textContent=t;
+/* تشفير النسخ: AES-GCM بمفتاح من PBKDF2، ويُحفظ المفتاح غير قابل للتصدير في IndexedDB */
+const hex=u=>Array.from(u).map(x=>x.toString(16).padStart(2,"0")).join("");
+const unhex=h=>Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16));
+const b64=u=>{let s="";for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function deriveK(pw,salt){const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:150000,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+async function aesEnc(key,text){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(text)));return{iv:b64(iv),d:b64(ct)}}
+async function aesDec(key,o){return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(o.iv)},key,unb64(o.d)))}
+const kdb=()=>new Promise((res,rej)=>{const r=indexedDB.open("incK",1);r.onupgradeneeded=()=>r.result.createObjectStore("k");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function kget(){const d=await kdb();return new Promise((res,rej)=>{const q=d.transaction("k").objectStore("k").get("main");q.onsuccess=()=>res(q.result||null);q.onerror=()=>rej(q.error)})}
+async function kset(v){const d=await kdb();return new Promise((res,rej)=>{const t=d.transaction("k","readwrite"),o=t.objectStore("k");if(v)o.put(v,"main");else o.delete("main");t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+let ENC=null;
+const encFlag=()=>{try{return localStorage.getItem("incEnc")==="1"}catch(e){return false}};
+const encReady=(async()=>{try{ENC=await kget()}catch(e){}})();
+// يعيد النص مشفّراً إن كان التشفير مفعّلاً. وإن فُقد المفتاح يرفض الحفظ بدل كتابة نص مكشوف
+async function pack(t){await encReady;if(encFlag()&&!ENC)throw new Error("key missing");if(!ENC)return t;const o=await aesEnc(ENC.key,t);return JSON.stringify({hq:1,s:ENC.salt,iv:o.iv,d:o.d})}
+async function unpack(txt,pw){const o=JSON.parse(txt);return aesDec(await deriveK(pw,unhex(o.s)),o)}
+const vrfy=async pw=>{try{return (await aesDec(await deriveK(pw,unhex(ENC.salt)),ENC.v))==="ok"}catch(e){return false}};
+// نافذة سؤال كلمة المرور (تُعيد null عند الإلغاء أو الإغلاق)
+function askPw(msg){
+  return new Promise(res=>{
+    const ov=$("#ap");let done=false;
+    const fin=v=>{if(done)return;done=true;mo.disconnect();ov.hidden=true;res(v)};
+    const mo=new MutationObserver(()=>{if(ov.hidden)fin(null)});mo.observe(ov,{attributes:true,attributeFilter:["hidden"]});
+    $("#apt").textContent=msg;$("#apv").value="";
+    $("#apok").onclick=()=>fin($("#apv").value);$("#apcl").onclick=()=>fin(null);
+    $("#apv").onkeydown=e=>{if(e.key==="Enter")fin($("#apv").value)};
+    ov.hidden=false;setTimeout(()=>{try{$("#apv").focus()}catch(e){}},150);
+  });
+}
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
 const snap=()=>JSON.stringify({v:1,n:S.n,b:S.b,q:S.q,cur:S.cur});
 let LBK=0,lastSnap="";try{LBK=+localStorage.getItem("incLB")||0}catch(e){}
 // نسخة تلقائية بصمت إلى مجلد التنزيلات عند فتح التطبيق وعند الخروج منه إن تغيّرت البيانات
 let LDAY="";try{LDAY=localStorage.getItem("incLD")||""}catch(e){}
 async function autoBackup(){
   if(!BK||!S.b.length)return;
-  const t=snap(),now=Date.now(),d=new Date(),day=d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
+  const t=snap(),now=Date.now(),day=todayStr();
+  let out;try{out=await pack(t)}catch(e){return}
   // نسخة مؤرّخة لكل يوم (يُحتفظ بآخر 7)
   if(day!==LDAY){
-    try{await BK.auto({name:"hatchery-backup-"+day+".json",text:t,prefix:"hatchery-backup-",keep:7});LDAY=day;try{localStorage.setItem("incLD",day)}catch(e){}}catch(e){}
+    try{await BK.auto({name:"hatchery-backup-"+day+".json",text:out,prefix:"hatchery-backup-",keep:7});LDAY=day;try{localStorage.setItem("incLD",day)}catch(e){}}catch(e){}
   }
   // آخر نسخة دائماً محدّثة
   if(t===lastSnap||now-LBK<10*60e3)return;
-  try{await BK.auto({name:"hatchery-backup.json",text:t});lastSnap=t;LBK=now;try{localStorage.setItem("incLB",String(now))}catch(e){}}catch(e){}
+  try{await BK.auto({name:"hatchery-backup.json",text:out});lastSnap=t;LBK=now;try{localStorage.setItem("incLB",String(now))}catch(e){}}catch(e){}
 }
-const absShow=()=>{$("#abs").textContent=BK?(LBK?"آخر نسخة تلقائية: "+fd(LBK)+". يُحفظ في مجلد التنزيلات ملف hatchery-backup.json (الأحدث) ونسخة لكل يوم، ويُبقى آخر 7 أيام.":"سيحفظ التطبيق في مجلد التنزيلات نسخة لكل يوم، ونسخة أحدث كلما تغيّرت بياناتك."):"الحفظ في ملف يعمل داخل تطبيق أندرويد فقط."};
-$("#bkb").onclick=()=>{$("#bt2").value=snap();bmsg("");absShow();$("#bk").hidden=false};
+// بعد تغيير حالة التشفير: أعد كتابة نسخ اليوم، ثم احذف النسخ المؤرّخة الأقدم التي كُتبت بالحالة السابقة
+async function resetBackups(){
+  lastSnap="";LBK=0;LDAY="";await autoBackup();
+  if(BK&&BK.purge&&LDAY===todayStr()){try{await BK.purge({prefix:"hatchery-backup-",except:"hatchery-backup-"+LDAY+".json"})}catch(e){}}
+}
+const absShow=()=>{
+  $("#abs").textContent=BK?(LBK?"آخر نسخة تلقائية: "+fd(LBK)+". يُحفظ في مجلد التنزيلات ملف hatchery-backup.json (الأحدث) ونسخة لكل يوم، ويُبقى آخر 7 أيام.":"سيحفظ التطبيق في مجلد التنزيلات نسخة لكل يوم، ونسخة أحدث كلما تغيّرت بياناتك."):"الحفظ في ملف يعمل داخل تطبيق أندرويد فقط.";
+  $("#encs").textContent=ENC?"التشفير مفعّل: النسخ ونصها المنسوخ مشفّرة.":(encFlag()?"مفتاح التشفير مفقود. أعد تفعيل التشفير ليعود حفظ النسخ.":"التشفير غير مفعّل: النسخ تُحفظ كنص عادي.");
+  $("#encb").textContent=ENC?"🔒 تغيير كلمة مرور النسخ أو إيقاف التشفير":"🔒 تشفير النسخ الاحتياطية";
+};
+$("#bkb").onclick=async()=>{bmsg("");await encReady;absShow();$("#bk").hidden=false;try{$("#bt2").value=await pack(snap())}catch(e){$("#bt2").value="";bmsg("مفتاح التشفير مفقود. أعد تفعيل التشفير.")}};
 $("#bclose").onclick=()=>{$("#bk").hidden=true};
 $("#bcopy").onclick=async()=>{
-  const ta=$("#bt2");ta.value=snap();
+  const ta=$("#bt2");try{ta.value=await pack(snap())}catch(e){return bmsg("مفتاح التشفير مفقود. أعد تفعيل التشفير.")}
   try{await navigator.clipboard.writeText(ta.value);bmsg("تم النسخ ✓")}
   catch(e){ta.focus();ta.select();try{document.execCommand("copy");bmsg("تم النسخ ✓")}catch(_){bmsg("حدّد النص وانسخه يدوياً")}}
 };
 // يتحقق من النص ويستبدل به الدفعات. يعيد رسالة خطأ أو "" عند النجاح
 async function doImport(txt){
+  txt=String(txt||"").trim();
   let d;try{d=JSON.parse(txt)}catch(e){return "النص غير صالح. تأكد من اختيار ملف النسخة كاملاً."}
+  if(d&&d.hq){
+    const pw=await askPw("هذه نسخة مشفّرة. اكتب كلمة مرور النسخ لفتحها.");
+    if(pw==null)return "تم الإلغاء.";
+    try{txt=await unpack(txt,pw);d=JSON.parse(txt)}catch(e){return "كلمة المرور غير صحيحة أو الملف تالف."}
+  }
   const ok=x=>x&&[x.id,x.eggs,x.start,x.days,x.lock,x.iv].every(v=>typeof v==="number"&&isFinite(v))&&typeof x.name==="string"&&x.iv>0&&x.iv<=24&&x.days<=120&&x.eggs>=1
     &&(x.cand==null||(typeof x.cand.c==="number"&&typeof x.cand.f==="number"))&&(x.res==null||typeof x.res==="number")&&(x.log==null||Array.isArray(x.log))&&(x.cost==null||typeof x.cost==="object")&&(x.sale==null||typeof x.sale==="object")&&(x.sales==null||Array.isArray(x.sales));
   if(!d||!Array.isArray(d.b)||!d.b.every(ok))return "النص غير صالح. تأكد من اختيار ملف النسخة كاملاً.";
@@ -833,13 +904,37 @@ $("#bimp").onclick=async()=>{const m=await doImport($("#bt2").value);if(m)bmsg(m
 $("#bfile").onclick=async()=>{
   if(!BK)return bmsg("الحفظ في ملف يعمل داخل تطبيق أندرويد فقط.");
   const d=new Date(),nm="hatchery-backup-"+d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+".json";
-  try{const r=await BK.saveAs({name:nm,text:snap()});if(r&&r.cancelled)return;bmsg("تم الحفظ ✓ في المكان الذي اخترته.")}
-  catch(e){bmsg("تعذّر حفظ الملف.")}
+  try{const r=await BK.saveAs({name:nm,text:await pack(snap())});if(r&&r.cancelled)return;bmsg("تم الحفظ ✓ في المكان الذي اخترته.")}
+  catch(e){bmsg("تعذّر حفظ الملف. إن كان التشفير مفعّلاً تأكد من مفتاحه.")}
 };
 $("#brest").onclick=async()=>{
   if(!BK)return bmsg("الاستعادة من ملف تعمل داخل تطبيق أندرويد فقط.");
   try{const r=await BK.restore();if(r&&r.cancelled)return;const m=await doImport(r.text||"");if(m)bmsg(m)}
   catch(e){bmsg("تعذّرت قراءة الملف.")}
+};
+const epm=t=>$("#epm").textContent=t;
+$("#encb").onclick=async()=>{await encReady;["#epc","#epn","#epr"].forEach(i=>$(i).value="");epm("");
+  $("#epcw").style.display=ENC?"block":"none";$("#epoff").style.display=ENC?"block":"none";
+  $("#eph").textContent=ENC?"تغيير كلمة مرور النسخ":"تفعيل تشفير النسخ";$("#ep").hidden=false};
+$("#epcl").onclick=()=>{$("#ep").hidden=true};
+$("#epsv").onclick=async()=>{
+  if(!(window.crypto&&crypto.subtle&&window.indexedDB))return epm("التشفير غير متاح على هذا الجهاز");
+  if(ENC&&!(await vrfy($("#epc").value)))return epm("كلمة مرور النسخ الحالية غير صحيحة");
+  const n=$("#epn").value;
+  if(n.length<4)return epm("اكتب 4 أحرف أو أرقام على الأقل");
+  if(n!==$("#epr").value)return epm("التأكيد لا يطابق كلمة المرور");
+  try{
+    const salt=crypto.getRandomValues(new Uint8Array(16)),key=await deriveK(n,salt),v=await aesEnc(key,"ok"),rec={salt:hex(salt),key,v};
+    await kset(rec);localStorage.setItem("incEnc","1");ENC=rec;
+  }catch(e){return epm("تعذّر حفظ مفتاح التشفير")}
+  $("#ep").hidden=true;absShow();await resetBackups();toast("تم تفعيل تشفير النسخ ✓");
+};
+$("#epoff").onclick=async()=>{
+  if(!ENC)return;
+  if(!(await vrfy($("#epc").value)))return epm("اكتب كلمة مرور النسخ الحالية لإيقاف التشفير");
+  if(!confirm("بعد الإيقاف تُحفظ النسخ كنص عادي غير مشفّر. متابعة؟"))return;
+  try{await kset(null);localStorage.removeItem("incEnc")}catch(e){return epm("تعذّر إيقاف التشفير")}
+  ENC=null;$("#ep").hidden=true;absShow();await resetBackups();toast("أُوقف تشفير النسخ");
 };
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)S.b.forEach(plan);autoBackup()});
 

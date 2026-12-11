@@ -102,6 +102,41 @@ public class BackupPlugin extends Plugin {
         }
     }
 
+    // يحذف نسخ التطبيق المؤرّخة (باسم يبدأ بـ prefix) ما عدا ملف except
+    @PluginMethod
+    public void purge(PluginCall call) {
+        String prefix = call.getString("prefix", "");
+        String except = call.getString("except", "");
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || prefix.isEmpty()) {
+            call.resolve();
+            return;
+        }
+        try {
+            ContentResolver cr = getContext().getContentResolver();
+            Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            Cursor c = cr.query(coll, new String[]{MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME},
+                    MediaStore.Downloads.DISPLAY_NAME + " LIKE ?", new String[]{prefix + "%"}, null);
+            int n = 0;
+            if (c != null) {
+                try {
+                    while (c.moveToNext()) {
+                        if (!except.equals(c.getString(1))) {
+                            cr.delete(ContentUris.withAppendedId(coll, c.getLong(0)), null, null);
+                            n++;
+                        }
+                    }
+                } finally {
+                    c.close();
+                }
+            }
+            JSObject r = new JSObject();
+            r.put("deleted", n);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("purge failed: " + e.getMessage());
+        }
+    }
+
     @PluginMethod
     public void saveAs(PluginCall call) {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
