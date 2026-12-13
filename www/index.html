@@ -98,6 +98,7 @@ dl.facts.main dd{font-size:15px}
 .lock p{color:var(--mute);font-size:14px}
 .lock input{display:block;width:100%;margin-top:18px;padding:15px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;text-align:center}
 .lock button{width:100%;margin-top:12px;padding:15px;border-radius:14px;background:var(--yolk);color:var(--on-yolk);font-weight:800;font-size:16px}
+.lock button.alt{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
 .lock .err{min-height:22px;margin-top:10px;color:var(--ember);font-weight:700;font-size:14px}
 .lock small{display:block;margin-top:22px;color:var(--mute);font-size:12px;line-height:1.7}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
@@ -260,6 +261,7 @@ dl.facts.main dd{font-size:15px}
     <label>أعد كتابتها<input id="pwr" type="password" autocomplete="off"></label>
     <div class="hint" id="pwm" role="status" style="color:var(--ember);font-weight:700"></div>
     <div class="row"><button id="pwsv">حفظ</button><button id="pwcl">إلغاء</button></div>
+    <button id="pwbio" class="ghost" style="width:100%;margin-top:12px;border-radius:14px;padding:12px"></button>
     <button id="pwoff" class="ghost" style="width:100%;margin-top:12px;border-radius:14px;padding:12px;color:var(--ember)">إيقاف القفل</button>
   </div>
 </div>
@@ -271,6 +273,7 @@ dl.facts.main dd{font-size:15px}
     <input id="lkp" type="password" aria-label="كلمة المرور" autocomplete="off">
     <div class="err" id="lke" role="alert"></div>
     <button type="submit">فتح</button>
+    <button type="button" id="lkbio" class="alt" hidden>👆 فتح بالبصمة</button>
     <small>نسيت كلمة المرور؟ احذف التطبيق وثبّته من جديد، ثم استعد دفعاتك من ملف النسخة الاحتياطية في مجلد التنزيلات.</small>
   </form>
 </div>
@@ -341,6 +344,7 @@ const CHICK=`<svg class="egg chick" viewBox="0 0 100 130" aria-hidden="true">
 </svg>`;
 const EG="M50 4C74 4 92 52 92 82c0 26-19 44-42 44S8 108 8 82C8 52 26 4 50 4Z";
 const LN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
+const BIO=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Biometric;
 const BK=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Backup;
 const RP=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.RingtonePicker;
 let RING=null;try{RING=JSON.parse(localStorage.getItem("incRing")||"null")}catch(e){}
@@ -369,12 +373,28 @@ async function hashPw(pw,salt){
 }
 const newSalt=()=>{try{return Array.from(crypto.getRandomValues(new Uint8Array(12))).map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return String(Math.random()).slice(2)+Date.now()}};
 let lkFails=0,lkUntil=0,hidAt=0;
-function lockOn(){if(!PW)return;$("#lk").classList.add("on");$("#lkp").value="";$("#lke").textContent="";setTimeout(()=>{try{$("#lkp").focus()}catch(e){}},150)}
+const bioOn=()=>{try{return localStorage.getItem("incBio")==="1"}catch(e){return false}};
+const bioAvail=async()=>{try{return !!(BIO&&(await BIO.available()).ok)}catch(e){return false}};
+let bioBusy=false;
+function unlockNow(){lkFails=0;$("#lk").classList.remove("on");$("#lkp").value="";$("#lke").textContent=""}
+// يطلب البصمة. النجاح يفتح التطبيق، والإلغاء أو الفشل يُبقي شاشة القفل وكلمة المرور متاحة
+async function bioTry(){
+  if(!PW||!bioOn()||!BIO||bioBusy||!$("#lk").classList.contains("on"))return;
+  bioBusy=true;
+  try{const r=await BIO.authenticate({title:"المفقسة",subtitle:"افتح التطبيق ببصمتك",negative:"استخدام كلمة المرور"});if(r&&r.ok)unlockNow()}catch(e){}
+  finally{bioBusy=false}
+}
+function lockOn(){
+  if(!PW)return;$("#lk").classList.add("on");$("#lkp").value="";$("#lke").textContent="";
+  const bio=bioOn()&&!!BIO;$("#lkbio").hidden=!bio;
+  if(bio)setTimeout(bioTry,350);else setTimeout(()=>{try{$("#lkp").focus()}catch(e){}},150);
+}
+$("#lkbio").onclick=bioTry;
 $("#lkf").onsubmit=async e=>{
   e.preventDefault();if(!PW)return $("#lk").classList.remove("on");
   const now=Date.now();if(now<lkUntil)return $("#lke").textContent="انتظر "+Math.ceil((lkUntil-now)/1000)+" ثانية ثم أعد المحاولة";
   const h=await hashPw($("#lkp").value,PW.s);
-  if(h===PW.h){lkFails=0;$("#lk").classList.remove("on");$("#lkp").value="";$("#lke").textContent="";return}
+  if(h===PW.h){unlockNow();return}
   lkFails++;$("#lkp").value="";
   if(lkFails>=5){lkFails=0;lkUntil=Date.now()+30e3;$("#lke").textContent="محاولات كثيرة. انتظر 30 ثانية"}
   else $("#lke").textContent="كلمة المرور غير صحيحة";
@@ -846,7 +866,23 @@ $("#ddsv").onclick=()=>{
 const pwm=t=>$("#pwm").textContent=t;
 $("#pwb").onclick=()=>{["#pwc","#pwn","#pwr"].forEach(i=>$(i).value="");pwm("");
   $("#pwcw").style.display=PW?"block":"none";$("#pwoff").style.display=PW?"block":"none";
-  $("#pwh").textContent=PW?"تغيير كلمة المرور":"تعيين كلمة مرور";$("#pw").hidden=false};
+  $("#pwh").textContent=PW?"تغيير كلمة المرور":"تعيين كلمة مرور";$("#pw").hidden=false;bioBtn()};
+async function bioBtn(){
+  const b=$("#pwbio");b.style.display="none";
+  if(!PW||!BIO)return;
+  const av=await bioAvail();
+  b.style.display="block";
+  if(!av&&!bioOn()){b.textContent="👆 البصمة غير متاحة (سجّل بصمة في إعدادات الهاتف أولاً)";b.disabled=true;return}
+  b.disabled=false;b.textContent=bioOn()?"👆 فتح بالبصمة: مفعّل (اضغط للإيقاف)":"👆 تفعيل فتح التطبيق بالبصمة";
+}
+$("#pwbio").onclick=async()=>{
+  if(bioOn()){try{localStorage.removeItem("incBio")}catch(e){}return bioBtn()}
+  try{
+    const r=await BIO.authenticate({title:"تأكيد البصمة",subtitle:"المس المستشعر لتفعيل الفتح بالبصمة",negative:"إلغاء"});
+    if(r&&r.ok){localStorage.setItem("incBio","1");toast("تم تفعيل الفتح بالبصمة ✓")}else pwm("لم تُؤكَّد البصمة، لم يُفعَّل.");
+  }catch(e){pwm("تعذّر تفعيل البصمة على هذا الجهاز.")}
+  bioBtn();
+};
 $("#pwcl").onclick=()=>{$("#pw").hidden=true};
 $("#pwsv").onclick=async()=>{
   if(PW&&await hashPw($("#pwc").value,PW.s)!==PW.h)return pwm("كلمة المرور الحالية غير صحيحة");
@@ -860,7 +896,7 @@ $("#pwsv").onclick=async()=>{
 $("#pwoff").onclick=async()=>{
   if(!PW)return;
   if(await hashPw($("#pwc").value,PW.s)!==PW.h)return pwm("اكتب كلمة المرور الحالية لإيقاف القفل");
-  try{localStorage.removeItem("incPw")}catch(e){}
+  try{localStorage.removeItem("incPw");localStorage.removeItem("incBio")}catch(e){}
   PW=null;$("#pw").hidden=true;toast("أُوقف القفل");
 };
 

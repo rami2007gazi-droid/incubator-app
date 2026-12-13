@@ -24,6 +24,14 @@ if (!m.includes("FOREGROUND_SERVICE_MEDIA_PLAYBACK")) {
   fs.writeFileSync(mf, m);
 }
 
+// صلاحية البصمة
+if (!m.includes("USE_BIOMETRIC")) {
+  const perms3 = ["USE_BIOMETRIC", "USE_FINGERPRINT"]
+    .map(p => `    <uses-permission android:name="android.permission.${p}" />`).join("\n");
+  m = m.replace("</manifest>", perms3 + "\n</manifest>");
+  fs.writeFileSync(mf, m);
+}
+
 // نغمة الإشعار: ضع أي ملف باسم ringtone.wav أو ringtone.mp3 أو ringtone.ogg داخل مجلد resources
 const rf = fs.readdirSync("resources").find(f => /^ringtone\.(wav|mp3|ogg)$/i.test(f));
 if (rf) {
@@ -97,6 +105,7 @@ if (fs.existsSync(iconsDir)) {
   const plugin = fs.readFileSync(path.join("native", "RingtonePickerPlugin.java"), "utf8").replace(/__PKG__/g, pkg);
   fs.writeFileSync(path.join(path.dirname(main), "RingtonePickerPlugin.java"), plugin);
   fs.writeFileSync(path.join(path.dirname(main), "AlarmService.java"), fs.readFileSync(path.join("native", "AlarmService.java"), "utf8").replace(/__PKG__/g, pkg));
+  fs.writeFileSync(path.join(path.dirname(main), "BiometricPlugin.java"), fs.readFileSync(path.join("native", "BiometricPlugin.java"), "utf8").replace(/__PKG__/g, pkg));
   fs.writeFileSync(path.join(path.dirname(main), "BackupPlugin.java"), fs.readFileSync(path.join("native", "BackupPlugin.java"), "utf8").replace(/__PKG__/g, pkg));
   fs.writeFileSync(main, `package ${pkg};
 
@@ -108,6 +117,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(RingtonePickerPlugin.class);
         registerPlugin(BackupPlugin.class);
+        registerPlugin(BiometricPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
