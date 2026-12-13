@@ -448,7 +448,11 @@ const deadOf=b=>Array.isArray(b.dead)?b.dead.reduce((a,x)=>a+(+x.n||0),0):0;
 const aliveOf=b=>b.res==null?null:Math.max(0,b.res-deadOf(b)-saleOf(b).n);
 const salesOf=b=>Array.isArray(b.sales)?b.sales:(b.sale&&(+b.sale.n>0||+b.sale.p>0)?[{n:+b.sale.n||0,p:+b.sale.p||0}]:[]);
 function saleOf(b){const l=salesOf(b),n=l.reduce((a,x)=>a+(+x.n||0),0),rev=l.reduce((a,x)=>a+(+x.n||0)*(+x.p||0),0);return{n,rev,has:rev>0,net:rev-costOf(b).tot}}
-function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${CATS.map(([id,l])=>k[id]>0?`<div><dt>${l}</dt><dd>${money(k[id])}</dd></div>`:"").join("")}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${sl.net>=0?"صافي الربح":"صافي الخسارة"}</dt><dd>${money(Math.abs(sl.net))}</dd></div>`:""}`}
+// الخسارة تُعلَن فقط بعد انتهاء كل الكمية (لا صيصان حية غير مباعة) دون تغطية التكاليف؛ قبل ذلك يظهر ما تبقّى لتغطية التكاليف
+const doneOf=b=>b.res!=null&&aliveOf(b)===0;
+const plabel=(net,done)=>net>=0?{l:"صافي الربح",v:net,c:"gain"}:done?{l:"صافي الخسارة",v:-net,c:"loss"}:{l:"باقٍ لتغطية التكاليف",v:-net,c:""};
+const profitOf=b=>plabel(saleOf(b).net,doneOf(b));
+function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${CATS.map(([id,l])=>k[id]>0?`<div><dt>${l}</dt><dd>${money(k[id])}</dd></div>`:"").join("")}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${profitOf(b).l}</dt><dd>${money(profitOf(b).v)}</dd></div>`:""}`}
 function elBtn(b){const w=weeksOf(b);if(w<1||Date.now()>=b.start+b.days*DAY)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
 function autoArch(){
   const now=Date.now();let ch=false;
@@ -740,7 +744,7 @@ function drawSummary(){
   let h='<div class="sumg">'+t(act.length,"دفعات حالية")+t(fin.length,"دفعات منتهية")
    +t(rs.some(b=>!b.arch)?alive:"—","صيصان حية الآن")+t(fert?pc(hat,fert)+"%":"—","متوسط نسبة الفقس")
    +t(hat?pc(dead,hat)+"%":"—","نسبة النفوق")+t(money(cost),"إجمالي المصاريف")
-   +t(money(rev),"إجمالي الإيراد")+(cost||rev?t(money(Math.abs(net)),net>=0?"صافي الربح":"صافي الخسارة",net>=0?"gain":"loss"):t("—","صافي الربح"))+'</div>';
+   +t(money(rev),"إجمالي الإيراد")+(cost||rev?(()=>{const pl=plabel(net,all.filter(b=>costOf(b).has||saleOf(b).has).every(doneOf));return t(money(pl.v),pl.l,pl.c)})():t("—","صافي الربح"))+'</div>';
   if(rs.length){
     h+='<h3 style="margin-top:22px">نسبة الفقس لكل دفعة</h3><div class="hint">من البيض المخصب إن سُجّل الفحص، وإلا من كل البيض.</div>';
     h+=rs.sort((a,b)=>b.start-a.start).slice(0,8).map(b=>{const f=b.cand?b.cand.f:b.eggs,v=Math.min(100,pc(b.res,f));return `<div class="hbar"><span>${esc(b.name)}</span><i><u style="width:${v}%"></u></i><b>${v}%</b></div>`}).join("");
@@ -764,9 +768,9 @@ function showHistory(){
   if(done.length)lines.push("متوسط نسبة الفقس في "+done.length+" دفعات: "+pc(sh,sf)+"%");
   if(withCost.length)lines.push("إجمالي التكاليف: "+money(tc)+(chicks?" · متوسط تكلفة الفرخ "+money(tc/chicks):""));
   const sold=h.filter(b=>saleOf(b).has),np=sold.reduce((n,b)=>n+saleOf(b).net,0);
-  if(sold.length)lines.push((np>=0?"صافي الربح من ":"صافي الخسارة من ")+sold.length+" دفعات مباعة: "+money(Math.abs(np)));
+  if(sold.length){const pl=plabel(np,sold.every(doneOf));lines.push(pl.l+" من "+sold.length+" دفعات مباعة: "+money(pl.v))}
   $("#hys").innerHTML=h.length?lines.join("<br>"):"لا توجد دفعات في السجل بعد. تنتقل إليه الدفعة تلقائياً بعد انتهاء رعاية الصوص، أو يدوياً بزر «نقل إلى السجل».";
-  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)}${CATS.map(([id,l])=>k[id]>0?" + "+l+" "+money(k[id]):"").join("")})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}${deadOf(b)>0&&b.res?`<div class="muted">نفوق ${deadOf(b)} (${pc(deadOf(b),b.res)}%)</div>`:""}${saleOf(b).has?`<div class="muted">بيع ${saleOf(b).n} بإيراد ${money(saleOf(b).rev)} · ${saleOf(b).net>=0?"ربح ":"خسارة "}${money(Math.abs(saleOf(b).net))}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="pf">الحسابات</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
+  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)}${CATS.map(([id,l])=>k[id]>0?" + "+l+" "+money(k[id]):"").join("")})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}${deadOf(b)>0&&b.res?`<div class="muted">نفوق ${deadOf(b)} (${pc(deadOf(b),b.res)}%)</div>`:""}${saleOf(b).has?`<div class="muted">بيع ${saleOf(b).n} بإيراد ${money(saleOf(b).rev)} · ${profitOf(b).l.replace("صافي ","")} ${money(profitOf(b).v)}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="pf">الحسابات</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
 }
 $("#hyl").onclick=e=>{
   const a=e.target.dataset.h;if(!a)return;
@@ -852,8 +856,9 @@ function pfDraw(){
   if(pfsd.length){
     h+=r("مباع "+n+(b.res!=null?" من "+b.res:""),money(rev));
     if(b.res!=null&&b.res-n-deadOf(b)>0)h+=r("حيّة وغير مباعة",String(b.res-n-deadOf(b)));
-    h+=r(net>=0?"صافي الربح":"صافي الخسارة",money(Math.abs(net)),net>=0?"gain":"loss");
-    if(n>0)h+=r("ربح الصوص المباع",money(net/n));
+    const pl=plabel(net,b.res!=null&&b.res-n-deadOf(b)<=0);
+    h+=r(pl.l,money(pl.v),pl.c);
+    if(n>0&&net>=0)h+=r("ربح الصوص المباع",money(net/n));
   }
   $("#pfs").innerHTML=h;
 }
