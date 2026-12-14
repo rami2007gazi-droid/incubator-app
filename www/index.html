@@ -1175,7 +1175,11 @@ $("#epoff").onclick=async()=>{
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)S.b.forEach(plan);autoBackup()});
 
 S.b.forEach(b=>{if(b.cost&&b.cost.elw>0&&!b.cost.el){const el={};for(let i=1;i<=Math.max(1,weeksOf(b));i++)el[i]=b.cost.elw;b.cost.el=el}if(b.cost)delete b.cost.elw});save();
-S.b.forEach(plan);render();setInterval(tick,1000);autoBackup();
+S.b.forEach(plan);render();{let n=0;setInterval(()=>{
+  if(document.hidden||TAB!=="home"){if(++n%60===0)autoArch();return}  /* موفّر للبطارية: لا تحديث للشاشة وهي مخفية */
+  n=0;tick()},1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TAB==="home")tick()})}
+autoBackup();
 </script>
 </body>
 </html>
