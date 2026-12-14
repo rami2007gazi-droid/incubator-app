@@ -260,7 +260,8 @@ dl.facts.main dd{font-size:15px}
     <h3>بيع الصيصان</h3>
     <div class="hint">كل بيعة تُسجَّل على حدة، ويمكنك التراجع عن أي بيعة.</div>
     <div id="pfsl"></div>
-    <div class="addrow"><input id="pfn" type="number" inputmode="numeric" min="1" step="1" placeholder="العدد" aria-label="عدد الصيصان المباعة"><input id="pfp" type="number" inputmode="decimal" min="0" step="any" placeholder="سعر الصوص" aria-label="سعر الصوص الواحد"><button id="pfsadd">إضافة بيعة</button></div>
+    <div class="addrow"><select id="pfu" aria-label="طريقة التسعير"><option value="pair">السعر بالجوز (كل صوصين)</option><option value="one">السعر بالواحد</option></select></div>
+    <div class="addrow"><input id="pfn" type="number" inputmode="numeric" min="1" step="1" placeholder="العدد" aria-label="عدد الصيصان المباعة"><input id="pfp" type="number" inputmode="decimal" min="0" step="any" placeholder="سعر الجوز" aria-label="سعر البيع"><button id="pfsadd">إضافة بيعة</button></div>
     <div class="row"><button id="pfsv">حفظ</button><button id="pfcl">إلغاء</button></div>
   </div>
 </div>
@@ -447,12 +448,17 @@ const DCAUSE=["برد","حرارة زائدة","مرض","ضعف منذ الفق�
 const deadOf=b=>Array.isArray(b.dead)?b.dead.reduce((a,x)=>a+(+x.n||0),0):0;
 const aliveOf=b=>b.res==null?null:Math.max(0,b.res-deadOf(b)-saleOf(b).n);
 const salesOf=b=>Array.isArray(b.sales)?b.sales:(b.sale&&(+b.sale.n>0||+b.sale.p>0)?[{n:+b.sale.n||0,p:+b.sale.p||0}]:[]);
-function saleOf(b){const l=salesOf(b),n=l.reduce((a,x)=>a+(+x.n||0),0),rev=l.reduce((a,x)=>a+(+x.n||0)*(+x.p||0),0);return{n,rev,has:rev>0,net:rev-costOf(b).tot}}
+// السعر المُدخل إما للواحد أو للجوز (كل صوصين)
+const saleRev=x=>(+x.n||0)*(+x.p||0)/(x.u==="pair"?2:1);
+const unitTxt=x=>x.u==="pair"?"للجوز":"للواحد";
+// تكلفة الصوص الحي الواحد: تُقسَم التكاليف على الأحياء، فترتفع عند النفوق
+const perChick=(tot,b,dead)=>{if(b.res==null)return null;const d=b.res-(dead==null?deadOf(b):dead);return d>0?tot/d:null};
+function saleOf(b){const l=salesOf(b),n=l.reduce((a,x)=>a+(+x.n||0),0),rev=l.reduce((a,x)=>a+saleRev(x),0);return{n,rev,has:rev>0,net:rev-costOf(b).tot}}
 // الخسارة تُعلَن فقط بعد انتهاء كل الكمية (لا صيصان حية غير مباعة) دون تغطية التكاليف؛ قبل ذلك يظهر ما تبقّى لتغطية التكاليف
 const doneOf=b=>b.res!=null&&aliveOf(b)===0;
 const plabel=(net,done)=>net>=0?{l:"صافي الربح",v:net,c:"gain"}:done?{l:"صافي الخسارة",v:-net,c:"loss"}:{l:"باقٍ لتغطية التكاليف",v:-net,c:""};
 const profitOf=b=>plabel(saleOf(b).net,doneOf(b));
-function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${CATS.map(([id,l])=>k[id]>0?`<div><dt>${l}</dt><dd>${money(k[id])}</dd></div>`:"").join("")}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${b.res?" · للفرخ الواحد "+money(k.tot/b.res):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${profitOf(b).l}</dt><dd>${money(profitOf(b).v)}</dd></div>`:""}`}
+function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${CATS.map(([id,l])=>k[id]>0?`<div><dt>${l}</dt><dd>${money(k[id])}</dd></div>`:"").join("")}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${perChick(k.tot,b)!=null?" · للصوص الحي الواحد "+money(perChick(k.tot,b)):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${profitOf(b).l}</dt><dd>${money(profitOf(b).v)}</dd></div>`:""}`}
 function elBtn(b){const w=weeksOf(b);if(w<1||Date.now()>=b.start+b.days*DAY)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
 function autoArch(){
   const now=Date.now();let ch=false;
@@ -763,14 +769,14 @@ const qchg=()=>{const q=Q();q.on=$("#qon").checked;if($("#qf").value)q.f=$("#qf"
 function showHistory(){
   const h=S.b.filter(b=>b.arch).sort((a,c)=>c.start-a.start);
   const done=h.filter(b=>b.res!=null),sf=done.reduce((n,b)=>n+(b.cand?b.cand.f:b.eggs),0),sh=done.reduce((n,b)=>n+b.res,0);
-  const withCost=h.filter(b=>costOf(b).has),tc=withCost.reduce((n,b)=>n+costOf(b).tot,0),chicks=withCost.reduce((n,b)=>n+(b.res||0),0);
+  const withCost=h.filter(b=>costOf(b).has),tc=withCost.reduce((n,b)=>n+costOf(b).tot,0),chicks=withCost.reduce((n,b)=>n+Math.max(0,(b.res||0)-deadOf(b)),0);
   const lines=[];
   if(done.length)lines.push("متوسط نسبة الفقس في "+done.length+" دفعات: "+pc(sh,sf)+"%");
-  if(withCost.length)lines.push("إجمالي التكاليف: "+money(tc)+(chicks?" · متوسط تكلفة الفرخ "+money(tc/chicks):""));
+  if(withCost.length)lines.push("إجمالي التكاليف: "+money(tc)+(chicks?" · متوسط تكلفة الصوص الحي "+money(tc/chicks):""));
   const sold=h.filter(b=>saleOf(b).has),np=sold.reduce((n,b)=>n+saleOf(b).net,0);
   if(sold.length){const pl=plabel(np,sold.every(doneOf));lines.push(pl.l+" من "+sold.length+" دفعات مباعة: "+money(pl.v))}
   $("#hys").innerHTML=h.length?lines.join("<br>"):"لا توجد دفعات في السجل بعد. تنتقل إليه الدفعة تلقائياً بعد انتهاء رعاية الصوص، أو يدوياً بزر «نقل إلى السجل».";
-  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)}${CATS.map(([id,l])=>k[id]>0?" + "+l+" "+money(k[id]):"").join("")})${b.res?" · للفرخ "+money(k.tot/b.res):""}</div>`:""}${deadOf(b)>0&&b.res?`<div class="muted">نفوق ${deadOf(b)} (${pc(deadOf(b),b.res)}%)</div>`:""}${saleOf(b).has?`<div class="muted">بيع ${saleOf(b).n} بإيراد ${money(saleOf(b).rev)} · ${profitOf(b).l.replace("صافي ","")} ${money(profitOf(b).v)}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="pf">الحسابات</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
+  $("#hyl").innerHTML=h.map(b=>{const fert=b.cand?b.cand.f:b.eggs,k=costOf(b);return `<div class="hrow" data-id="${b.id}"><b>${esc(b.name)}</b><div class="muted">${fd(b.start)} · ${b.eggs} بيضة${b.cand?" · مخصبة "+b.cand.f+" ("+pc(b.cand.f,b.eggs)+"%)":""}</div><div class="muted">${b.res!=null?"فقس "+b.res+" ("+pc(b.res,fert)+"% من "+(b.cand?"المخصب":"البيض")+")":"لم تُسجَّل نتيجة الفقس"}</div>${k.has?`<div class="muted">التكلفة ${money(k.tot)} (بيض ${money(k.egg)} + كهرباء ${money(k.el)}${CATS.map(([id,l])=>k[id]>0?" + "+l+" "+money(k[id]):"").join("")})${perChick(k.tot,b)!=null?" · للصوص الحي "+money(perChick(k.tot,b)):""}</div>`:""}${deadOf(b)>0&&b.res?`<div class="muted">نفوق ${deadOf(b)} (${pc(deadOf(b),b.res)}%)</div>`:""}${saleOf(b).has?`<div class="muted">بيع ${saleOf(b).n} بإيراد ${money(saleOf(b).rev)} · ${profitOf(b).l.replace("صافي ","")} ${money(profitOf(b).v)}</div>`:""}<div class="acts"><button data-h="ed">تعديل</button><button data-h="pf">الحسابات</button><button data-h="el">كهرباء</button><button data-h="re">استرجاع</button><button class="d" data-h="del">حذف</button></div></div>`}).join("");
 }
 $("#hyl").onclick=e=>{
   const a=e.target.dataset.h;if(!a)return;
@@ -838,7 +844,8 @@ function openPf(b){
   pfId=b.id;pfd=[];
   CATS.forEach(([k])=>exList(b.cost,k).forEach(x=>pfd.push({k,a:+x.a||0,t:+x.t||Date.now()})));
   pfd.sort((x,y)=>x.t-y.t);
-  pfsd=salesOf(b).map(x=>({n:+x.n||0,p:+x.p||0,t:+x.t||Date.now()}));
+  pfsd=salesOf(b).map(x=>({n:+x.n||0,p:+x.p||0,u:x.u==="pair"?"pair":"one",t:+x.t||Date.now()}));
+  try{$("#pfu").value=localStorage.getItem("incUnit")==="one"?"one":"pair"}catch(e){}pfUnit();
   $("#pfh").textContent="حسابات: "+b.name;
   $("#pfa").value="";$("#pfn").value="";$("#pfp").value="";
   pfDraw();$("#pf").hidden=false;
@@ -846,12 +853,15 @@ function openPf(b){
 function pfDraw(){
   const b=S.b.find(x=>x.id==pfId);if(!b)return;
   $("#pfl").innerHTML=pfd.length?pfd.map((x,i)=>`<div class="fe"><span>${catName(x.k)} · ${fd(x.t)}</span><b>${money(x.a)}</b><button data-i="${i}" aria-label="حذف هذا المبلغ">✕</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل مصاريف أخرى بعد.</div>';
-  $("#pfsl").innerHTML=pfsd.length?pfsd.map((x,i)=>`<div class="fe"><span>⁦${x.n} × ${money(x.p)}⁩ · ${fd(x.t)}</span><b>${money(x.n*x.p)}</b><button class="undo" data-i="${i}" aria-label="التراجع عن هذه البيعة">تراجع</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل أي بيعة بعد.</div>';
+  $("#pfsl").innerHTML=pfsd.length?pfsd.map((x,i)=>`<div class="fe"><span>⁦${x.n} صوص × ${money(x.p)}⁩ ${unitTxt(x)} · ${fd(x.t)}</span><b>${money(saleRev(x))}</b><button class="undo" data-i="${i}" aria-label="التراجع عن هذه البيعة">تراجع</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل أي بيعة بعد.</div>';
   const tmp={cost:Object.assign({},b.cost)};CATS.forEach(([k])=>{tmp.cost[k]=pfd.filter(x=>x.k===k)});
-  const k=costOf(tmp),n=pfsd.reduce((a,x)=>a+x.n,0),rev=pfsd.reduce((a,x)=>a+x.n*x.p,0),net=rev-k.tot;
+  const k=costOf(tmp),n=pfsd.reduce((a,x)=>a+x.n,0),rev=pfsd.reduce((a,x)=>a+saleRev(x),0),net=rev-k.tot;
   const r=(l,v,c)=>`<div><span>${l}</span><b${c?` class="${c}"`:""}>${v}</b></div>`;
   let h=r("تكلفة البيض",money(k.egg))+r("الكهرباء",money(k.el))+CATS.map(([id,l])=>k[id]>0?r(l,money(k[id])):"").join("")+r("إجمالي التكلفة",money(k.tot),"tot");
-  if(b.res)h+=r("تكلفة الفرخ الواحد",money(k.tot/b.res));
+  const pcst=perChick(k.tot,b);
+  if(pcst!=null)h+=r("تكلفة الصوص الحي الواحد",money(pcst));
+  {const left=b.res!=null?b.res-n-deadOf(b):0;
+   if(left>0&&k.tot>rev){const per=(k.tot-rev)/left;h+=r("سعر التعادل للصوص المتبقي",money(per)+" للواحد · "+money(per*2)+" للجوز")}}
   if(deadOf(b)>0)h+=r("نفوق",deadOf(b)+" ("+pc(deadOf(b),b.res||b.eggs)+"%)","loss");
   if(pfsd.length){
     h+=r("مباع "+n+(b.res!=null?" من "+b.res:""),money(rev));
@@ -872,8 +882,11 @@ $("#pfsadd").onclick=()=>{
   if(!(p>=0))return alert("اكتب سعر الصوص الواحد");
   const sold=pfsd.reduce((a,x)=>a+x.n,0)+deadOf(b)+n,mx=b.res!=null?b.res:b.eggs;
   if(sold>mx)return alert("مجموع المباع والنافق ("+sold+") أكبر من عدد "+(b.res!=null?"الفاقس":"البيض")+" ("+mx+")");
-  pfsd.push({n,p,t:Date.now()});$("#pfn").value="";$("#pfp").value="";pfDraw();
+  const u=$("#pfu").value==="one"?"one":"pair";try{localStorage.setItem("incUnit",u)}catch(e){}
+  pfsd.push({n,p,u,t:Date.now()});$("#pfn").value="";$("#pfp").value="";pfDraw();
 };
+function pfUnit(){$("#pfp").placeholder=$("#pfu").value==="pair"?"سعر الجوز":"سعر الصوص الواحد";$("#pfp").setAttribute("aria-label",$("#pfp").placeholder)}
+$("#pfu").onchange=pfUnit;
 $("#pfcl").onclick=()=>{$("#pf").hidden=true};
 $("#pfsv").onclick=()=>{
   const b=S.b.find(x=>x.id==pfId);if(!b)return $("#pf").hidden=true;
@@ -899,7 +912,7 @@ function ddDraw(){
   const hatch=b.start+b.days*DAY,dead=ddd.reduce((a,x)=>a+x.n,0),sold=saleOf(b).n,alive=Math.max(0,b.res-dead-sold);
   $("#ddl").innerHTML=ddd.length?ddd.map((x,i)=>`<div class="fe"><span>${esc(x.k)} · عمر ${Math.max(0,Math.floor((x.t-hatch)/DAY))} يوماً · ${fd(x.t)}</span><b>${x.n}</b><button class="undo" data-i="${i}" aria-label="التراجع عن هذا التسجيل">تراجع</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم يُسجَّل نفوق.</div>';
   const r=(l,v,c)=>`<div><span>${l}</span><b${c?` class="${c}"`:""}>${v}</b></div>`;
-  $("#dds").innerHTML=r("الفاقس",b.res)+r("نفوق",dead+(dead?" ("+pc(dead,b.res)+"%)":""),dead?"loss":"")+(sold?r("مباع",sold):"")+r("الصيصان الحية الآن",alive,"tot");
+  $("#dds").innerHTML=r("الفاقس",b.res)+r("نفوق",dead+(dead?" ("+pc(dead,b.res)+"%)":""),dead?"loss":"")+(sold?r("مباع",sold):"")+r("الصيصان الحية الآن",alive,"tot")+(()=>{const tot=costOf(b).tot,pcst=tot>0?perChick(tot,b,dead):null;return pcst!=null?r("تكلفة الصوص الحي الواحد",money(pcst)):""})();
 }
 $("#ddl").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;if(!confirm("التراجع عن هذا التسجيل؟"))return;ddd.splice(+i,1);ddDraw()};
 $("#ddadd").onclick=()=>{
