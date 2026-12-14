@@ -382,7 +382,28 @@ const RP=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Ri
 let RING=null;try{RING=JSON.parse(localStorage.getItem("incRing")||"null")}catch(e){}
 const chId=()=>RING&&RING.ch?RING.ch:"hatch2";
 let S;try{S=JSON.parse(localStorage.getItem("inc")||"")}catch(e){}
-S=S&&S.b?S:{b:[],n:1};
+// تنقية البيانات المحفوظة: الدفعة التالفة تُستبعد (مع بقاء نسخة من النص الأصلي في incBad) بدل أن ينهار التطبيق
+{
+  const okB=x=>x&&typeof x==="object"&&[x.id,x.eggs,x.start,x.days,x.lock,x.iv].every(v=>typeof v==="number"&&isFinite(v))&&typeof x.name==="string"&&x.iv>0&&x.iv<=24&&x.eggs>=1&&x.days>=1&&x.days<=120;
+  if(S&&typeof S==="object"&&Array.isArray(S.b)){
+    const good=S.b.filter(okB);
+    if(good.length!==S.b.length){try{localStorage.setItem("incBad",localStorage.getItem("inc"))}catch(e){}}
+    const obj=v=>v&&typeof v==="object"&&!Array.isArray(v);
+    good.forEach(b=>{
+      if(!(Number.isInteger(b.sp)&&SP[b.sp]))b.sp=0;
+      if(!Array.isArray(b.log))b.log=[];
+      ["sales","dead"].forEach(k=>{if(b[k]!=null&&!Array.isArray(b[k]))delete b[k]});
+      if(b.cost!=null&&!obj(b.cost))delete b.cost;
+      else if(b.cost){["feed","heat","med","oth"].forEach(k=>{if(b.cost[k]!=null&&!Array.isArray(b.cost[k]))delete b.cost[k]});if(b.cost.el!=null&&!obj(b.cost.el))delete b.cost.el}
+      if(b.res!=null&&typeof b.res!=="number")delete b.res;
+      if(b.cand!=null&&!(obj(b.cand)&&typeof b.cand.c==="number"&&typeof b.cand.f==="number"))delete b.cand;
+    });
+    if(!obj(S.q))delete S.q;
+    if(typeof S.cur!=="string")delete S.cur;
+    S.b=good;
+    if(!(S.n>0))S.n=Math.max(1,...good.map(b=>b.id+1));
+  }else S={b:[],n:1};
+}
 const save=()=>{try{localStorage.setItem("inc",JSON.stringify(S))}catch(e){}};
 const p2=n=>String(n).padStart(2,"0");
 const fd=t=>{const d=new Date(t);return "⁦"+p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear()+"  "+p2(d.getHours())+":"+p2(d.getMinutes())+"⁩"};
@@ -698,7 +719,9 @@ $("#sv").onclick=()=>{
   let cd=null;const cv=$("#cl").value.trim();
   if(cv!==""){const c=Math.round(num(cv));if(!(c>=0&&c<=eggs))return alert("عدد البيض الفارغ يجب أن يكون بين 0 و"+eggs);cd={c,f:eggs-c}}
   let hv=null;const hs=$("#hc").value.trim();
-  if(editId&&hs!==""){hv=Math.round(num(hs));const mx=cd?cd.f:eggs;if(!(hv>=0&&hv<=mx))return alert("عدد الفاقس يجب أن يكون بين 0 و"+mx)}
+  if(editId&&hs!==""){hv=Math.round(num(hs));const mx=cd?cd.f:eggs;if(!(hv>=0&&hv<=mx))return alert("عدد الفاقس يجب أن يكون بين 0 و"+mx)
+    const eb=S.b.find(x=>x.id==editId),used=eb?deadOf(eb)+saleOf(eb).n:0;
+    if(hv<used)return alert("عدد الفاقس ("+hv+") أقل من المباع والنافق ("+used+"). عدّل البيعات أو النفوق أولاً.")}
   const cev=$("#cegg").value.trim(),ceg=cev===""?0:num(cev);
   if(!(ceg>=0))return alert("اكتب مبلغ التكلفة بأرقام صحيحة");
   const oldC=editId?((S.b.find(x=>x.id==editId)||{}).cost||{}):{};
