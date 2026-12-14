@@ -458,6 +458,12 @@ function saleOf(b){const l=salesOf(b),n=l.reduce((a,x)=>a+(+x.n||0),0),rev=l.red
 const doneOf=b=>b.res!=null&&aliveOf(b)===0;
 const plabel=(net,done)=>net>=0?{l:"صافي الربح",v:net,c:"gain"}:done?{l:"صافي الخسارة",v:-net,c:"loss"}:{l:"باقٍ لتغطية التكاليف",v:-net,c:""};
 const profitOf=b=>plabel(saleOf(b).net,doneOf(b));
+// عند انتهاء الكمية (لا صيصان حية غير مباعة) تنتهي الدفعة وتنتقل إلى السجل
+function finishIfDone(b){
+  if(b.arch||!(b.res>0)||aliveOf(b)!==0)return "";
+  b.arch=1;plan(b);
+  return saleOf(b).n>0?"بيعت كل الصيصان: انتهت الدفعة ونُقلت إلى السجل ✓":"لا صيصان حية: انتهت الدفعة ونُقلت إلى السجل";
+}
 function costRows(b){const k=costOf(b),sl=saleOf(b);if(!k.has)return "";return `<div><dt>تكلفة البيض</dt><dd>${money(k.egg)}</dd></div><div><dt>كهرباء (${k.n} أسبوع مسجّل)</dt><dd>${money(k.el)}</dd></div>${CATS.map(([id,l])=>k[id]>0?`<div><dt>${l}</dt><dd>${money(k[id])}</dd></div>`:"").join("")}<div class="wide"><dt>الإجمالي</dt><dd>${money(k.tot)}${perChick(k.tot,b)!=null?" · للصوص الحي الواحد "+money(perChick(k.tot,b)):""}</dd></div>${sl.has?`<div><dt>إيراد البيع</dt><dd>${money(sl.rev)}</dd></div><div><dt>${profitOf(b).l}</dt><dd>${money(profitOf(b).v)}</dd></div>`:""}`}
 function elBtn(b){const w=weeksOf(b);if(w<1||Date.now()>=b.start+b.days*DAY)return "";const miss=!(b.cost&&b.cost.el&&b.cost.el[w]!=null&&b.cost.el[w]!=="");return `<button class="edit${miss?" warn":""}" data-a="elec">⚡ كهرباء الأسبوع ${w}${miss?" (غير مسجّلة)":""}</button>`}
 function autoArch(){
@@ -896,7 +902,8 @@ $("#pfsv").onclick=()=>{
   CATS.forEach(([k])=>{const l=pfd.filter(x=>x.k===k).map(x=>({a:x.a,t:x.t}));if(l.length)c[k]=l;else delete c[k]});
   if(c.egg||c.el||hasEx(c))b.cost=c;else delete b.cost;
   delete b.sale;if(pfsd.length)b.sales=pfsd;else delete b.sales;
-  save();render();$("#pf").hidden=true;if(!$("#hy").hidden)showHistory();
+  const fin=finishIfDone(b);
+  save();render();$("#pf").hidden=true;if(fin)toast(fin);
 };
 
 /* ---------- نفوق الصيصان ---------- */
@@ -928,7 +935,8 @@ $("#ddsv").onclick=()=>{
   const b=S.b.find(x=>x.id==ddId);if(!b)return $("#dd").hidden=true;
   if($("#ddn").value.trim()!=="")return alert("اضغط «تسجيل» لإضافة العدد قبل الحفظ");
   if(ddd.length)b.dead=ddd;else delete b.dead;
-  save();render();$("#dd").hidden=true;if(!$("#hy").hidden)showHistory();
+  const fin=finishIfDone(b);
+  save();render();$("#dd").hidden=true;if(fin)toast(fin);
 };
 
 /* ---------- إعداد كلمة المرور ---------- */
