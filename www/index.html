@@ -267,6 +267,7 @@ dl.facts.main dd{font-size:15px}
     <div id="pfsl"></div>
     <div class="addrow"><select id="pfu" aria-label="طريقة التسعير"><option value="pair">السعر بالجوز (كل صوصين)</option><option value="one">السعر بالواحد</option></select></div>
     <div class="addrow"><input id="pfn" type="number" inputmode="numeric" min="1" step="1" placeholder="العدد" aria-label="عدد الصيصان المباعة"><input id="pfp" type="number" inputmode="decimal" min="0" step="any" placeholder="سعر الجوز" aria-label="سعر البيع"><button id="pfsadd">إضافة بيعة</button></div>
+    <div class="addrow"><input id="pfc" type="text" maxlength="40" placeholder="اسم الزبون (اختياري)" aria-label="اسم الزبون"><label class="chk"><input id="pfdb" type="checkbox"> لم يدفع بعد (دين)</label></div>
     <div class="row"><button id="pfsv">حفظ</button><button id="pfcl">إلغاء</button></div>
   </div>
 </div>
@@ -477,6 +478,8 @@ const salesOf=b=>Array.isArray(b.sales)?b.sales:(b.sale&&(+b.sale.n>0||+b.sale.p
 // السعر المُدخل إما للواحد أو للجوز (كل صوصين)
 const saleRev=x=>(+x.n||0)*(+x.p||0)/(x.u==="pair"?2:1);
 const unitTxt=x=>x.u==="pair"?"للجوز":"للواحد";
+const debtOf=b=>salesOf(b).reduce((a,x)=>a+(x.np?saleRev(x):0),0);
+const whoTxt=x=>(x.c?" · "+esc(x.c):"")+(x.np?" · ⏳ دين":"");
 // تكلفة الصوص الحي الواحد: تُقسَم التكاليف على الأحياء، فترتفع عند النفوق
 const perChick=(tot,b,dead)=>{if(b.res==null)return null;const d=b.res-(dead==null?deadOf(b):dead);return d>0?tot/d:null};
 function saleOf(b){const l=salesOf(b),n=l.reduce((a,x)=>a+(+x.n||0),0),rev=l.reduce((a,x)=>a+saleRev(x),0);return{n,rev,has:rev>0,net:rev-costOf(b).tot}}
@@ -788,6 +791,11 @@ function sumAll(){
     h+='<h3 style="margin-top:22px">نسبة الفقس لكل دفعة</h3><div class="hint">من البيض المخصب إن سُجّل الفحص، وإلا من كل البيض.</div>';
     h+=rs.sort((a,b)=>b.start-a.start).slice(0,8).map(b=>{const f=b.cand?b.cand.f:b.eggs,v=Math.min(100,pc(b.res,f));return `<div class="hbar"><span>${esc(b.name)}</span><i><u style="width:${v}%"></u></i><b>${v}%</b></div>`}).join("");
   }
+  // ديون الزبائن (بيعات لم تُسدَّد بعد)
+  const dm={};all.forEach(b=>salesOf(b).forEach(x=>{if(x.np){const n=(x.c||"بدون اسم");dm[n]=(dm[n]||0)+saleRev(x)}}));
+  const dk=Object.keys(dm);
+  if(dk.length){const tot=dk.reduce((a,n)=>a+dm[n],0);
+    h+='<h3 style="margin-top:22px">ديون الزبائن: '+money(tot)+'</h3><div class="hint">لتسجيل السداد افتح «💰 الحسابات» في الدفعة واضغط «تم السداد».</div><div class="pfs">'+dk.sort((a,b)=>dm[b]-dm[a]).map(n=>`<div><span>${esc(n)}</span><b>${money(dm[n])}</b></div>`).join("")+"</div>"}
   return h;
 }
 // ملخص دفعة واحدة على حدة
@@ -802,7 +810,7 @@ function batchSum(b){
    +t(b.res!=null?dead+(dead?" ("+pc(dead,b.res)+"%)":""):"—","نفوق",dead?"loss":"")
    +t(sl.n||"—","مباع")+t(b.res!=null?alive:"—","حيّة غير مباعة");
   if(k.has||sl.has){
-    h+=t(money(k.tot),"إجمالي المصاريف")+t(money(sl.rev),"الإيراد")+t(money(pl.v),pl.l,pl.c);
+    h+=t(money(k.tot),"إجمالي المصاريف")+t(money(sl.rev),"الإيراد")+(debtOf(b)>0?t(money(debtOf(b)),"ديون لم تُسدَّد","neg"):"")+t(money(pl.v),pl.l,pl.c);
     const pcst=perChick(k.tot,b);h+=t(pcst!=null?money(pcst):"—","تكلفة الصوص الحي");
   }
   h+="</div>";
@@ -811,7 +819,7 @@ function batchSum(b){
       +CATS.map(([id,l])=>k[id]>0?row(l,money(k[id])):"").join("")+row("الإجمالي",money(k.tot),"tot")+"</div>";
   }
   const sl2=salesOf(b);
-  if(sl2.length)h+='<h3>البيعات</h3><div class="pfs">'+sl2.map(x=>row("⁦"+x.n+" صوص × "+money(x.p)+"⁩ "+unitTxt(x)+(x.t?" · "+fd(x.t):""),money(saleRev(x)))).join("")+"</div>";
+  if(sl2.length)h+='<h3>البيعات</h3><div class="pfs">'+sl2.map(x=>row("⁦"+x.n+" صوص × "+money(x.p)+"⁩ "+unitTxt(x)+(x.t?" · "+fd(x.t):"")+whoTxt(x),money(saleRev(x)))).join("")+"</div>";
   if(dead){
     const by={};(b.dead||[]).forEach(x=>{by[x.k||"غير معروف"]=(by[x.k||"غير معروف"]||0)+(+x.n||0)});
     h+='<h3>أسباب النفوق</h3><div class="pfs">'+Object.keys(by).map(c=>row(esc(c),by[c])).join("")+"</div>";
@@ -922,7 +930,7 @@ function openPf(b){
   pfId=b.id;pfd=[];
   CATS.forEach(([k])=>exList(b.cost,k).forEach(x=>pfd.push({k,a:+x.a||0,t:+x.t||Date.now()})));
   pfd.sort((x,y)=>x.t-y.t);
-  pfsd=salesOf(b).map(x=>({n:+x.n||0,p:+x.p||0,u:x.u==="pair"?"pair":"one",t:+x.t||Date.now()}));
+  pfsd=salesOf(b).map(x=>({n:+x.n||0,p:+x.p||0,u:x.u==="pair"?"pair":"one",t:+x.t||Date.now(),c:typeof x.c==="string"?x.c.slice(0,40):"",np:x.np?1:0}));$("#pfc").value="";$("#pfdb").checked=false;
   try{$("#pfu").value=localStorage.getItem("incUnit")==="one"?"one":"pair"}catch(e){}pfUnit();
   $("#pfh").textContent="حسابات: "+b.name;
   $("#pfa").value="";$("#pfn").value="";$("#pfp").value="";
@@ -931,7 +939,7 @@ function openPf(b){
 function pfDraw(){
   const b=S.b.find(x=>x.id==pfId);if(!b)return;
   $("#pfl").innerHTML=pfd.length?pfd.map((x,i)=>`<div class="fe"><span>${catName(x.k)} · ${fd(x.t)}</span><b>${money(x.a)}</b><button data-i="${i}" aria-label="حذف هذا المبلغ">✕</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل مصاريف أخرى بعد.</div>';
-  $("#pfsl").innerHTML=pfsd.length?pfsd.map((x,i)=>`<div class="fe"><span>⁦${x.n} صوص × ${money(x.p)}⁩ ${unitTxt(x)} · ${fd(x.t)}</span><b>${money(saleRev(x))}</b><button class="undo" data-i="${i}" aria-label="التراجع عن هذه البيعة">تراجع</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل أي بيعة بعد.</div>';
+  $("#pfsl").innerHTML=pfsd.length?pfsd.map((x,i)=>`<div class="fe"><span>⁦${x.n} صوص × ${money(x.p)}⁩ ${unitTxt(x)} · ${fd(x.t)}${whoTxt(x)}</span><b>${money(saleRev(x))}</b>${x.np?`<button class="undo" data-p="${i}" aria-label="تسجيل السداد">تم السداد</button>`:""}<button class="undo" data-i="${i}" aria-label="التراجع عن هذه البيعة">تراجع</button></div>`).join(""):'<div class="hint" style="margin-top:6px">لم تسجّل أي بيعة بعد.</div>';
   const tmp={cost:Object.assign({},b.cost)};CATS.forEach(([k])=>{tmp.cost[k]=pfd.filter(x=>x.k===k)});
   const k=costOf(tmp),n=pfsd.reduce((a,x)=>a+x.n,0),rev=pfsd.reduce((a,x)=>a+saleRev(x),0),net=rev-k.tot;
   const r=(l,v,c)=>`<div><span>${l}</span><b${c?` class="${c}"`:""}>${v}</b></div>`;
@@ -951,7 +959,7 @@ function pfDraw(){
   $("#pfs").innerHTML=h;
 }
 $("#pfl").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;pfd.splice(+i,1);pfDraw()};
-$("#pfsl").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;if(!confirm("التراجع عن هذه البيعة؟"))return;pfsd.splice(+i,1);pfDraw()};
+$("#pfsl").onclick=e=>{const pi=e.target.dataset.p;if(pi!=null){const x=pfsd[+pi];if(x){x.np=0;pfDraw()}return}const i=e.target.dataset.i;if(i==null)return;if(!confirm("التراجع عن هذه البيعة؟"))return;pfsd.splice(+i,1);pfDraw()};
 $("#pfadd").onclick=()=>{const v=num($("#pfa").value);if(!(v>0))return alert("اكتب المبلغ بأرقام صحيحة");pfd.push({k:$("#pfk").value,a:v,t:Date.now()});$("#pfa").value="";pfDraw()};
 $("#pfsadd").onclick=()=>{
   const b=S.b.find(x=>x.id==pfId);if(!b)return;
@@ -961,7 +969,7 @@ $("#pfsadd").onclick=()=>{
   const sold=pfsd.reduce((a,x)=>a+x.n,0)+deadOf(b)+n,mx=b.res!=null?b.res:b.eggs;
   if(sold>mx)return alert("مجموع المباع والنافق ("+sold+") أكبر من عدد "+(b.res!=null?"الفاقس":"البيض")+" ("+mx+")");
   const u=$("#pfu").value==="one"?"one":"pair";try{localStorage.setItem("incUnit",u)}catch(e){}
-  pfsd.push({n,p,u,t:Date.now()});$("#pfn").value="";$("#pfp").value="";pfDraw();
+  pfsd.push({n,p,u,t:Date.now(),c:$("#pfc").value.trim().slice(0,40),np:$("#pfdb").checked?1:0});$("#pfn").value="";$("#pfp").value="";$("#pfc").value="";$("#pfdb").checked=false;pfDraw();
 };
 function pfUnit(){$("#pfp").placeholder=$("#pfu").value==="pair"?"سعر الجوز":"سعر الصوص الواحد";$("#pfp").setAttribute("aria-label",$("#pfp").placeholder)}
 $("#pfu").onchange=pfUnit;
